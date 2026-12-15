@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>TrueNAS Lyrics Downloader — console</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="preload" href="/fonts/ArchivoNarrow-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/CourierPrime-400.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+  <header class="ticket">
+    <div class="ticket-inner">
+      <span class="wordmark">TrueNAS Lyrics Downloader</span>
+      <span class="ticket-meta" id="ticket-meta">lyrics-sync · TRL-0.2.0</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="index-row" aria-label="Console sections">
+      <button class="tab" type="button" data-view="overview" aria-current="page">Overview</button>
+      <button class="tab" type="button" data-view="activity">Activity</button>
+      <button class="tab" type="button" data-view="settings">Settings</button>
+      <span class="conn-note" id="conn-note" hidden>Reconnecting to the service…</span>
+    </nav>
+
+    <section id="view-overview" class="view" aria-labelledby="h-overview">
+      <div class="panel-head">
+        <h1 id="h-overview">Overview</h1>
+        <div class="head-actions">
+          <span class="run-note" id="run-note" role="status"></span>
+          <button class="btn-primary" id="run-button" type="button">Run scan now</button>
+        </div>
+      </div>
+      <div class="overview">
+        <section class="sheet receipt-sheet" aria-labelledby="h-last">
+          <h2 class="rule-head" id="h-last">Last cycle</h2>
+          <p class="empty" id="receipt-empty">No cycle recorded since the service started.</p>
+          <div id="receipt" hidden>
+            <dl class="facts-rows">
+              <div class="row"><dt>Finished</dt><dd id="r-finished">—</dd></div>
+            </dl>
+            <div class="figures" aria-label="Last cycle counts">
+              <div class="figure">
+                <span class="fig-value" id="r-succeeded">0</span>
+                <span class="fig-label">Succeeded</span>
+              </div>
+              <div class="figure">
+                <span class="fig-value" id="r-failed">0</span>
+                <span class="fig-label">Failed</span>
+              </div>
+              <div class="figure">
+                <span class="fig-value" id="r-total">0</span>
+                <span class="fig-label">Examined</span>
+              </div>
+              <div class="figure">
+                <span class="fig-value" id="r-artists">0</span>
+                <span class="fig-label">Artists</span>
+              </div>
+            </div>
+            <div class="traveler-wrap">
+              <p class="route-label">Route</p>
+              <ol class="traveler" id="traveler">
+                <li class="step" data-step="scan">
+                  <span class="stampbox" aria-hidden="true"></span>
+                  <span class="step-name">Scan</span>
+                  <span class="step-note"></span>
+                </li>
+                <li class="step" data-step="search">
+                  <span class="stampbox" aria-hidden="true"></span>
+                  <span class="step-name">Search</span>
+                  <span class="step-note"></span>
+                </li>
+                <li class="step" data-step="stamp">
+                  <span class="stampbox" aria-hidden="true"></span>
+                  <span class="step-name">Stamp</span>
+                  <span class="step-note"></span>
+                </li>
+                <li class="step" data-step="filed">
+                  <span class="stampbox" aria-hidden="true"></span>
+                  <span class="step-name">Filed</span>
+                  <span class="step-note"></span>
+                </li>
+              </ol>
+              <p class="stamp stamp-void" id="void-stamp" hidden>Void</p>
+            </div>
+          </div>
+        </section>
+
+        <aside class="sheet facts-sheet" aria-labelledby="h-service">
+          <h2 class="rule-head" id="h-service">Service</h2>
+          <dl class="factlist">
+            <div class="fact">
+              <dt>Music folder</dt>
+              <dd id="s-music" class="mono-wrap">—</dd>
+            </div>
+            <div class="fact">
+              <dt>Next run</dt>
+              <dd id="s-next">—</dd>
+            </div>
+            <div class="fact">
+              <dt>Scan interval</dt>
+              <dd id="s-interval">—</dd>
+            </div>
+            <div class="fact">
+              <dt>Providers</dt>
+              <dd id="s-providers">—</dd>
+            </div>
+            <div class="fact">
+              <dt>Uptime</dt>
+              <dd id="s-uptime">—</dd>
+            </div>
+          </dl>
+        </aside>
+      </div>
+    </section>
+
+    <section id="view-activity" class="view" aria-labelledby="h-activity" hidden>
+      <div class="panel-head">
+        <h1 id="h-activity">Activity</h1>
+      </div>
+      <section class="sheet log-sheet" aria-label="Recent log lines">
+        <p class="empty" id="log-empty">No log lines yet.</p>
+        <div class="log-scroll" id="log-scroll" tabindex="0" aria-label="Log lines">
+          <table class="log">
+            <thead>
+              <tr>
+                <th class="col-time" scope="col">Time</th>
+                <th class="col-level" scope="col">Level</th>
+                <th class="col-logger" scope="col">Source</th>
+                <th scope="col">Message</th>
+              </tr>
+            </thead>
+            <tbody id="log-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-settings" class="view" aria-labelledby="h-settings" hidden>
+      <div class="panel-head">
+        <h1 id="h-settings">Settings</h1>
+        <div class="head-actions">
+          <span class="form-note" id="form-note" role="status"></span>
+          <button class="btn-primary" id="save-button" type="button" disabled>Save changes</button>
+        </div>
+      </div>
+      <form id="settings-form" class="sheet settings-sheet" novalidate>
+        <p class="sheet-note">Saved values win over the environment. Changes apply from the next cycle.</p>
+        <div id="settings-rows"></div>
+      </form>
+    </section>
+
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
