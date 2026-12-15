@@ -21,10 +21,15 @@ def drop_privileges() -> None:
     gid = _env_int("PGID", 1000)
     if uid == 0 and gid == 0:
         return
-    try:
-        os.setgroups([])
-    except (OSError, PermissionError, AttributeError):
-        pass
+    if hasattr(os, "setgroups"):
+        try:
+            os.setgroups([])
+        except OSError:
+            print(
+                "warning: could not clear supplementary groups; "
+                "the process may keep elevated group access",
+                file=sys.stderr,
+            )
     os.setgid(gid)
     os.setuid(uid)
 
