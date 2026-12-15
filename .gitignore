@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+*.egg-info/
+dist/
+build/
+# Written by the vendored engine at import time (lyricsdl/config.py).
+lyrics_gui_config.json

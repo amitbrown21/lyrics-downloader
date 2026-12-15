@@ -1,0 +1,10 @@
+.git
+.github
+docs
+tests
+scripts
+*.md
+.gitignore
+.dockerignore
+docker-compose.example.yml
+requirements-dev.txt
