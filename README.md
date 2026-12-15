@@ -9,7 +9,7 @@ core of [amitbrown21/synced-lyrics-downloader](https://github.com/amitbrown21/sy
 - Synced lyrics first (Lrclib, Musixmatch, Megalobiz, NetEase)
 - Scans only what is missing; tracks that already have lyrics are left alone
 - Runs forever on an interval, or once (`RUN_ONCE=1`) for testing/cron
-- Optional web console (`WEB_UI=1`): status, live log, settings, run now
+- Optional web console (`WEB_UI=1`): status, library view with per-track lyric states, music-folder picker, live log, settings, fetch missing lyrics on demand
 - Writes files as `PUID:PGID` so they stay readable over SMB
 - Multi-arch image published to GHCR (amd64 + arm64)
 
@@ -47,6 +47,7 @@ cycle is newer than max(48 hours, 2 × `INTERVAL_HOURS`).
 | `WEB_UI_HOST`        | `0.0.0.0`                                | Console bind address inside the container              |
 | `WEB_UI_TOKEN`       | *(empty)*                                | If set, the console asks for this password (Basic auth, any user name) |
 | `SETTINGS_FILE`      | `/data/settings.json`                    | Where console-saved settings persist                   |
+| `WEB_UI_BROWSE_ROOT` | `/`                                      | Folder the console's folder picker may browse          |
 
 CLI overrides (pass them after the image name: `docker run … image -m app --once`):
 `--once`, `--interval HOURS`, `--music-dir PATH`.
@@ -61,14 +62,22 @@ served by the same container at `http://<nas>:8080/`:
   examined, artists), the route strip for the cycle in flight (Scan, Search,
   Stamp, Filed), next run, music folder, providers, uptime, version, and a
   **Run scan now** button.
+- **Library** — every detected track under `MUSIC_DIR`, grouped Artist →
+  Album, with its lyric state (`synced`, `plain`, `incomplete`, `missing`)
+  and counts (Tracks, Synced, Plain or incomplete, Missing). **Fetch missing**
+  buttons at artist, album and track level — or **Fetch all missing** — queue
+  a targeted fetch that runs before the next cycle without replacing the
+  last-cycle receipt; the view reloads when the work finishes.
 - **Activity** — the most recent log lines this process wrote (Level, Source,
   Message), updated every 2 seconds.
 - **Settings** — the ten editable settings as a form. Each row shows whether
   the value is **saved in console** or **from environment**; saving writes
   `SETTINGS_FILE` and the change applies from the next cycle (no restart).
   Saved values win over environment variables; the environment stays the
-  install-time default. `PUID`/`PGID`, the port and the token are not editable
-  here.
+  install-time default. The Music folder row has a **Browse…** inline folder
+  picker (bounded by `WEB_UI_BROWSE_ROOT`) that fills the path for you. Only
+  the fields you touched are saved. `PUID`/`PGID`, the port and the token are
+  not editable here.
 - **Access control** — with `WEB_UI_TOKEN` set, every page and API call asks
   for the password (any user name; the password is the token). Without it the
   console is open to whoever can reach the port — keep it on your LAN.

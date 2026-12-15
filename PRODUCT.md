@@ -69,7 +69,14 @@ one container from env vars and later exposes its own small console".
   from (saved in console vs environment default), edit them, validate, save;
   a saved value persists in a small JSON file and survives container restarts
   when that file sits on a mounted path.
-- [inferred] Actions: trigger a scan now, without waiting for the schedule.
+- [inferred] Library: every detected track grouped Artist → Album with its
+  lyric state (synced, plain, incomplete, missing) and counts, plus actions
+  to fetch missing lyrics for an artist, an album, a single track or the
+  whole library (queued on the worker, run before the next cycle).
+- [inferred] Folder picker: browse folders under a configurable root to
+  pick the music folder from the console instead of typing its path.
+- [inferred] Actions: trigger a scan now, without waiting for the schedule;
+  queue lyric fetches for missing tracks from the Library view.
 - [inferred] Security: binding is opt-in; an optional access token can protect
   every page and API call; no secret is ever rendered back to the page.
 - Constraint: only two audio formats (`.mp3`, `.flac`) and an
@@ -78,7 +85,8 @@ one container from env vars and later exposes its own small console".
 - Constraint: the console adds no external network requests, no hosted fonts
   or scripts, and no build toolchain.
 - Constraint: the console is read-mostly; the only mutating actions are
-  saving settings and starting a scan.
+  saving settings, starting a scan, and fetching lyrics for selected tracks
+  (which writes `.lrc` files into the music folder).
 - Undecided: multi-user accounts, theme switching, editing `PUID`/`PGID` or
   the listen address from the console.
 
@@ -94,9 +102,11 @@ shipped here and is not binding on the console.
 Real material the console can show verbatim: the last-run receipt written by
 `app/runner.py` (`finished_at_utc`, `succeeded`, `failed`, `total`,
 `cancelled`, `artists`), the engine's own log lines (search, provider attempts,
-per-track outcomes), and the environment variable reference in `README.md`.
-There are no users, testimonials, benchmarks or pricing; future work must not
-fabricate any.
+per-track outcomes), the music folder itself (the Library view reports each
+track's `.lrc` state as analyzed by the engine; the folder picker lists
+subfolders with direct audio counts), and the environment variable reference
+in `README.md`. There are no users, testimonials, benchmarks or pricing;
+future work must not fabricate any.
 
 ## Product Principles
 
