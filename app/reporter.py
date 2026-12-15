@@ -10,7 +10,7 @@ logger = logging.getLogger("app.engine")
 
 _LEVELS = {
     "info": logging.INFO,
-    "step": logging.INFO,
+    "step": logging.DEBUG,
     "ok": logging.INFO,
     "warn": logging.WARNING,
     "error": logging.ERROR,
@@ -20,8 +20,9 @@ _LEVELS = {
 class LogReporter(Reporter):
     """Forward every engine event to stdout via the ``app.engine`` logger.
 
-    ``queued``/``working``/progress chatter goes to DEBUG so a 24-hour cycle
-    stays quiet; per-track outcomes land at INFO/WARNING.
+    Per-lookup chatter (``step``/``queued``/``working``/progress) goes to
+    DEBUG so a 24-hour cycle stays quiet; per-track outcomes land at
+    INFO/WARNING.
     """
 
     def log(self, msg: str, level: str = "info") -> None:
@@ -37,9 +38,9 @@ class LogReporter(Reporter):
     def track(self, path: str, state: str, detail: str = "") -> None:
         if state in ("queued", "working"):
             logger.debug("track %s: %s", path, state)
-        elif state == "kept":
-            logger.info("track %s: %s", path, state)
-        elif state in ("synced", "plain", "upgraded", "skipped"):
-            logger.info("track %s: %s (%s)", path, state, detail)
-        else:  # failed, cancelled
-            logger.warning("track %s: %s (%s)", path, state, detail)
+            return
+        suffix = f" ({detail})" if detail else ""
+        if state in ("failed", "cancelled"):
+            logger.warning("track %s: %s%s", path, state, suffix)
+        else:
+            logger.info("track %s: %s%s", path, state, suffix)
