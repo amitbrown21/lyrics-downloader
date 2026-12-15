@@ -9,6 +9,7 @@ core of [amitbrown21/synced-lyrics-downloader](https://github.com/amitbrown21/sy
 - Synced lyrics first (Lrclib, Musixmatch, Megalobiz, NetEase)
 - Scans only what is missing; tracks that already have lyrics are left alone
 - Runs forever on an interval, or once (`RUN_ONCE=1`) for testing/cron
+- Optional web console (`WEB_UI=1`): status, live log, settings, run now
 - Writes files as `PUID:PGID` so they stay readable over SMB
 - Multi-arch image published to GHCR (amd64 + arm64)
 
@@ -41,9 +42,41 @@ cycle is newer than max(48 hours, 2 × `INTERVAL_HOURS`).
 | `REJECT_NON_ASCII`   | `1`                                      | Reject mostly-non-ASCII results                        |
 | `LOG_LEVEL`          | `INFO`                                   | `DEBUG` shows per-lookup chatter                       |
 | `LAST_RUN_FILE`      | `/tmp/last_run.json`                     | Last-cycle receipt (healthcheck reads the same path)   |
+| `WEB_UI`             | `0`                                      | `1` = serve the operator console on `WEB_UI_PORT`      |
+| `WEB_UI_PORT`        | `8080`                                   | Console port inside the container                      |
+| `WEB_UI_HOST`        | `0.0.0.0`                                | Console bind address inside the container              |
+| `WEB_UI_TOKEN`       | *(empty)*                                | If set, the console asks for this password (Basic auth, any user name) |
+| `SETTINGS_FILE`      | `/data/settings.json`                    | Where console-saved settings persist                   |
 
 CLI overrides (pass them after the image name: `docker run … image -m app --once`):
 `--once`, `--interval HOURS`, `--music-dir PATH`.
+
+## Web console (opt-in)
+
+Set `WEB_UI=1` and publish the container port (e.g. `-p 8080:8080`, or in
+TrueNAS: a port forward 8080 → 8080 on the app) to get an operator console
+served by the same container at `http://<nas>:8080/`:
+
+- **Overview** — the last cycle's receipt (finished time, succeeded, failed,
+  examined, artists), the route strip for the cycle in flight (Scan, Search,
+  Stamp, Filed), next run, music folder, providers, uptime, version, and a
+  **Run scan now** button.
+- **Activity** — the most recent log lines this process wrote (Level, Source,
+  Message), updated every 2 seconds.
+- **Settings** — the ten editable settings as a form. Each row shows whether
+  the value is **saved in console** or **from environment**; saving writes
+  `SETTINGS_FILE` and the change applies from the next cycle (no restart).
+  Saved values win over environment variables; the environment stays the
+  install-time default. `PUID`/`PGID`, the port and the token are not editable
+  here.
+- **Access control** — with `WEB_UI_TOKEN` set, every page and API call asks
+  for the password (any user name; the password is the token). Without it the
+  console is open to whoever can reach the port — keep it on your LAN.
+- **Persistence** — saved settings live in `/data/settings.json` inside the
+  container. Mount a host path to `/data` to keep them across app updates;
+  otherwise they are lost when the container is recreated.
+- The console makes no external network requests (fonts are bundled, CSP is
+  `default-src 'self'`) and listens only when `WEB_UI=1`.
 
 ## Deploying on TrueNAS SCALE
 
@@ -63,7 +96,8 @@ cannot run Docker images.
      `ghcr.io/amitbrown21/truenas-lyrics-downloader:latest`)
    - **Container Environment Variables:** add the variables from the table
      above. (24.10+'s "Custom App" screen also accepts compose YAML — see
-     [docker-compose.example.yml](docker-compose.example.yml).)
+     [docker-compose.example.yml](docker-compose.example.yml).) For the web
+     console add `WEB_UI=1` and publish port 8080 (see **Web console**).
    - **Storage:** add a **Host Path** volume: host `/mnt/tank/music` →
      container `/music` (replace `tank` with your pool name). The dataset
      must be writable by `PUID`.
@@ -84,8 +118,10 @@ cannot run Docker images.
    Docker's stop grace period kills the container sooner.
 
 The app needs **outbound internet** to reach the lyric providers — no
-inbound ports are used. The image is public on GHCR; a `denied`/`unauthorized`
-pull means the package is not public (repo → Packages → package settings).
+inbound ports are used unless you enable the optional web console
+(`WEB_UI=1`, port `WEB_UI_PORT`). The image is public on GHCR; a
+`denied`/`unauthorized` pull means the package is not public
+(repo → Packages → package settings).
 
 ## Updating
 
@@ -125,6 +161,7 @@ python -m pytest tests --ignore=tests/upstream -v     # unit tests
 PYTHONPATH=. python tests/upstream/test_library.py     # upstream self-check (prints ok)
 PYTHONPATH=. python tests/upstream/test_downloader.py  # upstream self-check (prints ok)
 docker build -t truenas-lyrics-downloader:dev .
+WEB_UI=1 python -m app   # console at http://localhost:8080
 ```
 
 The vendored upstream self-checks are plain scripts (not pytest modules) and

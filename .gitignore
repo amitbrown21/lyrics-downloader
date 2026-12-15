@@ -9,3 +9,5 @@ dist/
 build/
 # Written by the vendored engine at import time (lyricsdl/config.py).
 lyrics_gui_config.json
+# Impeccable review session scratch (playwright-cli snapshots).
+.impeccable/review/.playwright-cli/

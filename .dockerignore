@@ -14,3 +14,4 @@ venv/
 **/*.py[cod]
 .pytest_cache/
 lyrics_gui_config.json
+.impeccable/

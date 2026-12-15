@@ -21,5 +21,9 @@ services:
       STRIP_CJK: "1"
       REJECT_NON_ASCII: "1"
       LOG_LEVEL: "INFO"
+      WEB_UI: "0"                       # 1 = serve the operator console on port 8080
+    # ports:                              # publish only when WEB_UI=1
+    #   - "8080:8080"
     volumes:
       - /mnt/tank/music:/music          # your music dataset (read/write!)
+      # - /mnt/tank/apps/lyrics-data:/data  # optional: keep console-saved settings

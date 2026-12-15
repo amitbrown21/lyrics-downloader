@@ -22,6 +22,9 @@ COPY app/ app/
 
 RUN mkdir -p /music
 
+# Console port (only listens when WEB_UI=1).
+EXPOSE 8080
+
 # Healthy while the last completed cycle is newer than max(48h, 2x the
 # configured interval), so a long INTERVAL_HOURS or a large first backfill
 # is not flagged unhealthy. Reads the same LAST_RUN_FILE/INTERVAL_HOURS
