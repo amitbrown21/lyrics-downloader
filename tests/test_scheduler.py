@@ -1,3 +1,6 @@
+import threading
+import time
+
 from app.scheduler import Stoppable, run_forever
 
 
@@ -87,4 +90,54 @@ def test_signal_handlers_restored_after_run():
     run_forever(lambda: ran.append(1), interval_hours=24.0, stoppable=stoppable)
     assert ran == [1]
     assert signal.getsignal(signal.SIGINT) == before
+
+
+def test_request_run_interrupts_sleep_and_clears_once():
+    stoppable = Stoppable()
+    stoppable.request_run()
+    start = time.monotonic()
+    assert stoppable.sleep(30.0) is False
+    assert time.monotonic() - start < 1.0
+    assert stoppable.take_run_request() is True
+    assert stoppable.take_run_request() is False
+
+
+def test_run_request_triggers_another_cycle():
+    ran = []
+    stoppable = Stoppable()
+
+    def cycle():
+        ran.append(1)
+        if len(ran) == 1:
+            threading.Timer(0.05, stoppable.request_run).start()
+        else:
+            stoppable.stop()
+
+    start = time.monotonic()
+    run_forever(cycle, interval_hours=1.0, stoppable=stoppable)
+    assert len(ran) == 2
+    assert time.monotonic() - start < 5.0
+
+
+def test_interval_fn_overrides_interval():
+    calls = []
+
+    def fake_sleep(seconds):
+        calls.append(seconds)
+        stoppable.stop()
+
+    stoppable = Stoppable(sleep_fn=fake_sleep)
+    run_forever(lambda: None, interval_hours=24.0, stoppable=stoppable,
+                interval_fn=lambda: 2.0)
+    assert calls == [7200.0]
+
+
+def test_interval_fn_zero_runs_once():
+    ran = []
+    stoppable = Stoppable(
+        sleep_fn=lambda s: (_ for _ in ()).throw(AssertionError("must not sleep"))
+    )
+    run_forever(lambda: ran.append(1), interval_hours=24.0, stoppable=stoppable,
+                interval_fn=lambda: 0.0)
+    assert ran == [1]
 

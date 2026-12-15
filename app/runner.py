@@ -15,9 +15,9 @@ from .reporter import LogReporter
 logger = logging.getLogger("app.runner")
 
 
-def write_last_run(path: str, summary: downloader.Summary) -> None:
-    """Write a JSON receipt of the last cycle (used by the HEALTHCHECK)."""
-    payload = {
+def summary_payload(summary: downloader.Summary) -> dict:
+    """The receipt of one cycle: written to disk and shown in the console."""
+    return {
         "finished_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "succeeded": summary.succeeded,
         "failed": summary.failed,
@@ -25,6 +25,11 @@ def write_last_run(path: str, summary: downloader.Summary) -> None:
         "cancelled": summary.cancelled,
         "artists": sorted(summary.artists),
     }
+
+
+def write_last_run(path: str, summary: downloader.Summary) -> None:
+    """Write a JSON receipt of the last cycle (used by the HEALTHCHECK)."""
+    payload = summary_payload(summary)
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
@@ -46,8 +51,13 @@ def run_cycle(
     cancel: Callable[[], bool] | None = None,
     last_run_path: str | None = None,
     upgrade_plain: bool = False,
+    reporter: downloader.Reporter | None = None,
 ) -> downloader.Summary:
-    """Find tracks without lyrics and fetch them. Returns the engine summary."""
+    """Find tracks without lyrics and fetch them. Returns the engine summary.
+
+    *reporter* defaults to the plain log reporter; the console passes its own
+    reporter so engine progress also reaches the live status endpoint.
+    """
     cancel = cancel or (lambda: False)
     if not os.path.isdir(music_dir):
         logger.error("music dir does not exist: %s", music_dir)
@@ -67,7 +77,7 @@ def run_cycle(
         summary = downloader.download_targets(
             targets,
             music_dir=music_dir,
-            reporter=LogReporter(),
+            reporter=reporter or LogReporter(),
             cancel=cancel,
             prompt_upgrades=False,
         )
