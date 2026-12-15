@@ -13,13 +13,14 @@
   <header class="ticket">
     <div class="ticket-inner">
       <span class="wordmark">TrueNAS Lyrics Downloader</span>
-      <span class="ticket-meta" id="ticket-meta">lyrics-sync · TRL-0.2.0</span>
+      <span class="ticket-meta" id="ticket-meta">lyrics-sync · TRL-0.3.0</span>
     </div>
   </header>
 
   <main class="wrap">
     <nav class="index-row" aria-label="Console sections">
       <button class="tab" type="button" data-view="overview" aria-current="page">Overview</button>
+      <button class="tab" type="button" data-view="library">Library</button>
       <button class="tab" type="button" data-view="activity">Activity</button>
       <button class="tab" type="button" data-view="settings">Settings</button>
       <span class="conn-note" id="conn-note" hidden>Reconnecting to the service…</span>
@@ -114,6 +115,43 @@
           </dl>
         </aside>
       </div>
+    </section>
+
+    <section id="view-library" class="view" aria-labelledby="h-library" hidden>
+      <div class="panel-head">
+        <h1 id="h-library">Library</h1>
+        <div class="head-actions">
+          <span class="run-note" id="library-note" role="status"></span>
+          <button class="btn-quiet" id="rescan-button" type="button">Rescan</button>
+          <button class="btn-primary" id="fetch-all-button" type="button" disabled>Fetch all missing</button>
+        </div>
+      </div>
+      <section class="sheet library-sheet" aria-labelledby="h-detected">
+        <h2 class="rule-head" id="h-detected">Detected</h2>
+        <p class="sheet-note" id="library-path">—</p>
+        <p class="empty" id="library-empty" hidden></p>
+        <div id="library-body" hidden>
+          <div class="figures" aria-label="Library counts">
+            <div class="figure">
+              <span class="fig-value" id="l-tracks">0</span>
+              <span class="fig-label">Tracks</span>
+            </div>
+            <div class="figure">
+              <span class="fig-value" id="l-synced">0</span>
+              <span class="fig-label">Synced</span>
+            </div>
+            <div class="figure">
+              <span class="fig-value" id="l-partial">0</span>
+              <span class="fig-label">Plain or incomplete</span>
+            </div>
+            <div class="figure">
+              <span class="fig-value" id="l-missing">0</span>
+              <span class="fig-label">Missing</span>
+            </div>
+          </div>
+          <div id="library-tree"></div>
+        </div>
+      </section>
     </section>
 
     <section id="view-activity" class="view" aria-labelledby="h-activity" hidden>
