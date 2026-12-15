@@ -51,3 +51,28 @@ def test_main_loops_with_interval(monkeypatch):
     monkeypatch.setenv("INTERVAL_HOURS", "12")
     assert main_mod.main([]) == 0
     assert forever[0][1] == 12.0
+
+
+def test_module_entrypoint_runs_once(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ)
+    env.update({
+        "MUSIC_DIR": str(tmp_path),
+        "RUN_ONCE": "1",
+        "LAST_RUN_FILE": str(tmp_path / "last_run.json"),
+    })
+    env.pop("PROVIDERS", None)
+    result = subprocess.run(
+        [sys.executable, "-m", "app", "--once"],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=repo_root,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "nothing to do" in result.stdout
+    assert (tmp_path / "last_run.json").exists()
