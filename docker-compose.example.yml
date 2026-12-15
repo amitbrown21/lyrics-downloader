@@ -1,0 +1,21 @@
+services:
+  lyrics:
+    image: ghcr.io/amitbrown21/truenas-lyrics-downloader:latest
+    container_name: truenas-lyrics
+    restart: unless-stopped
+    environment:
+      MUSIC_DIR: /music
+      INTERVAL_HOURS: "24"              # scan every N hours (0.5 = 30 min)
+      RUN_ONCE: "0"                     # 1 = one scan, then exit
+      PUID: "1000"                      # owner of the music share (see README)
+      PGID: "1000"
+      PROVIDERS: "Lrclib,Musixmatch,Megalobiz,NetEase"   # order = priority
+      ALLOW_PLAIN_FALLBACK: "0"         # 1 = allow plain-text fallback when no synced result exists (provider-dependent)
+      UPGRADE_PLAIN: "0"                # 1 = replace plain .lrc with synced (also re-checks them every cycle)
+      LANG: "en"
+      CONCURRENCY: "4"
+      STRIP_CJK: "1"
+      REJECT_NON_ASCII: "1"
+      LOG_LEVEL: "INFO"
+    volumes:
+      - /mnt/tank/music:/music          # your music dataset (read/write!)

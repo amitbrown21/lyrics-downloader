@@ -8,3 +8,9 @@ scripts
 .dockerignore
 docker-compose.example.yml
 requirements-dev.txt
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+lyrics_gui_config.json
