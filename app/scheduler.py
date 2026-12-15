@@ -41,12 +41,24 @@ class Stoppable:
         return self._event.is_set()
 
 
-def install_signal_handlers(stoppable: Stoppable) -> None:
+def install_signal_handlers(stoppable: Stoppable) -> dict:
+    """Route SIGTERM/SIGINT to *stoppable.stop()*; return the old handlers."""
+    previous = {}
     for sig in (signal.SIGTERM, signal.SIGINT):
         try:
+            previous[sig] = signal.getsignal(sig)
             signal.signal(sig, lambda *_: stoppable.stop())
         except (ValueError, OSError):
             pass  # not the main thread (tests)
+    return previous
+
+
+def restore_signal_handlers(previous: dict) -> None:
+    for sig, handler in previous.items():
+        try:
+            signal.signal(sig, handler)
+        except (ValueError, OSError, TypeError):
+            pass
 
 
 def run_forever(
@@ -62,25 +74,32 @@ def run_forever(
     and returns.
     """
     stoppable = stoppable or Stoppable()
-    install_signal_handlers(stoppable)
+    previous = install_signal_handlers(stoppable)
     consecutive_crashes = 0
-    while True:
-        try:
-            run_cycle_fn()
-        except Exception:
-            consecutive_crashes += 1
-            retry_now = consecutive_crashes == 1 and not stoppable()
-            logger.exception(
-                "cycle crashed; retrying %s",
-                "immediately" if retry_now else "after the next interval",
-            )
-            if retry_now:
-                continue
-        else:
-            consecutive_crashes = 0
-        if interval_hours <= 0:
-            logger.info("non-positive interval — ran once, exiting")
-            return
-        if stoppable.sleep(max(interval_hours * 3600.0, 60.0)):
-            logger.info("shutdown requested — exiting")
-            return
+    try:
+        while True:
+            try:
+                run_cycle_fn()
+            except Exception:
+                consecutive_crashes += 1
+                retry_now = (
+                    consecutive_crashes == 1
+                    and interval_hours > 0
+                    and not stoppable()
+                )
+                logger.exception(
+                    "cycle crashed; %s",
+                    "retrying immediately" if retry_now else "will retry later",
+                )
+                if retry_now:
+                    continue
+            else:
+                consecutive_crashes = 0
+            if interval_hours <= 0:
+                logger.info("non-positive interval — ran once, exiting")
+                return
+            if stoppable.sleep(max(interval_hours * 3600.0, 60.0)):
+                logger.info("shutdown requested — exiting")
+                return
+    finally:
+        restore_signal_handlers(previous)
