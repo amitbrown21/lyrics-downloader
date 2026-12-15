@@ -22,8 +22,11 @@ parallel) → write the `.lrc` beside the track → log a summary and update
 
 The image starts as root only long enough for the entrypoint to drop to
 `PUID:PGID`, then `exec`s the app as that user. The first cycle runs
-immediately on start; the healthcheck reports healthy while the last completed
-cycle is newer than max(48 hours, 2 × `INTERVAL_HOURS`).
+immediately on start; the healthcheck reports healthy from its first probe
+(no receipt yet while the first backfill runs — TrueNAS shows an app as
+Deploying while container health is `starting`), and after a cycle has
+completed it stays healthy while the last completed cycle is newer than
+max(48 hours, 2 × `INTERVAL_HOURS`).
 
 ## Environment variables
 

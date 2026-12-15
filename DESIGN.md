@@ -268,7 +268,7 @@ Paper corners: 1px on the 14px stamp-box, 2px on route steps, the stamp and the 
 
 ### Job-ticket header
 - **Shape:** full-bleed 64px strip (56px at ≤640px) in Header Carbon with Ink Paper text; no border.
-- **Contents:** wordmark left (Archivo Narrow 600 19px/1), meta right in Courier Prime 12.5px at 82% Ink Paper — `lyrics-sync · TRL-<version>`, rewritten by the status poll; the shipped fallback reads `lyrics-sync · TRL-0.3.0`.
+- **Contents:** wordmark left (Archivo Narrow 600 19px/1), meta right in Courier Prime 12.5px at 82% Ink Paper — `lyrics-sync · TRL-<version>`, rewritten by the status poll; the shipped fallback reads `lyrics-sync · TRL-0.3.1`.
 - **Behavior:** static, and the one dark surface in the world.
 
 ### Sheets & section heads

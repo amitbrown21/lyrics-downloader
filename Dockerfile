@@ -25,12 +25,15 @@ RUN mkdir -p /music
 # Console port (only listens when WEB_UI=1).
 EXPOSE 8080
 
-# Healthy while the last completed cycle is newer than max(48h, 2x the
-# configured interval), so a long INTERVAL_HOURS or a large first backfill
-# is not flagged unhealthy. Reads the same LAST_RUN_FILE/INTERVAL_HOURS
-# the app itself uses (see app/main.py DEFAULT_LAST_RUN_FILE).
-HEALTHCHECK --interval=10m --timeout=10s --start-period=30m --start-interval=30s \
-    CMD python -c "import os,time; p=os.environ.get('LAST_RUN_FILE') or '/tmp/last_run.json'; v=os.environ.get('INTERVAL_HOURS') or '24'; h=float(v) if v.replace('.','',1).isdigit() else 24.0; w=max(172800, 2*max(h,1.0)*3600); exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p)<w else 1)"
+# Healthy from the first probe, so the container (and the TrueNAS app card,
+# which shows "Deploying" while container health is "starting") reports a
+# running app while the first backfill is still in flight: no receipt yet
+# means healthy. Once a cycle has completed, healthy means the receipt is
+# newer than max(48h, 2x the configured interval). Reads the same
+# LAST_RUN_FILE/INTERVAL_HOURS the app itself uses (see app/main.py
+# DEFAULT_LAST_RUN_FILE).
+HEALTHCHECK --interval=10m --timeout=10s --start-period=20s --start-interval=5s \
+    CMD python -c "import os,time; p=os.environ.get('LAST_RUN_FILE') or '/tmp/last_run.json'; v=os.environ.get('INTERVAL_HOURS') or '24'; h=float(v) if v.replace('.','',1).isdigit() else 24.0; w=max(172800, 2*max(h,1.0)*3600); exit(0 if not os.path.exists(p) or time.time()-os.path.getmtime(p)<w else 1)"
 
 ENTRYPOINT ["python", "/app/app/entrypoint.py"]
 CMD ["-m", "app"]
