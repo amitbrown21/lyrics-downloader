@@ -26,6 +26,7 @@ class WebConfig:
     port: int
     token: str
     settings_file: str
+    browse_root: str = "/"
 
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> "WebConfig":
@@ -37,5 +38,8 @@ class WebConfig:
             token=(env.get("WEB_UI_TOKEN") or "").strip(),
             settings_file=(
                 (env.get("SETTINGS_FILE") or "").strip() or "/data/settings.json"
+            ),
+            browse_root=(
+                (env.get("WEB_UI_BROWSE_ROOT") or "").strip() or "/"
             ),
         )

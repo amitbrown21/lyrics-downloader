@@ -3,6 +3,7 @@ import json
 import logging
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from app.settings import Settings
 from app.web.logbuffer import LogRingHandler
 from app.web.server import WebContext, create_server
-from app.web.state import ServiceState
+from app.web.state import JobQueue, ServiceState
 from app.web.store import SettingsStore
 
 
@@ -175,4 +176,67 @@ def test_shipped_static_assets_are_complete():
         html = handle.read()
     assert '<script src="/app.js"></script>' in html
     assert 'href="/style.css"' in html
+
+
+def test_library_fs_and_download_endpoints(tmp_path):
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<html>ok</html>", encoding="utf-8")
+    music = tmp_path / "music"
+    (music / "Artist" / "Album").mkdir(parents=True)
+    song = music / "Artist" / "Album" / "01 Song.mp3"
+    song.write_bytes(b"")
+
+    store = SettingsStore(str(tmp_path / "s.json"),
+                          Settings.from_env({"MUSIC_DIR": str(music)}))
+    queue = JobQueue()
+    woken = []
+    ctx = WebContext(store=store, state=ServiceState(version="1"),
+                     logs=LogRingHandler(), request_run=lambda: None,
+                     job_queue=queue, browse_root=str(tmp_path),
+                     wake=lambda: woken.append(True))
+    server = create_server(ctx, "127.0.0.1", 0, token="", static_dir=str(static))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        status, body, _ = _open(urllib.request.Request(base + "/api/library"))
+        assert status == 200
+        library = json.loads(body)
+        assert library["counts"]["tracks"] == 1
+        assert library["counts"]["missing"] == 1
+        assert library["artists"][0]["name"] == "Artist"
+
+        query = urllib.parse.quote(str(music))
+        status, body, _ = _open(
+            urllib.request.Request(base + "/api/fs?path=" + query))
+        assert status == 200
+        listing = json.loads(body)
+        assert listing["dirs"][0]["name"] == "Artist"
+        assert listing["parent"] is not None
+
+        query = urllib.parse.quote(str(tmp_path.parent))
+        status, body, _ = _open(
+            urllib.request.Request(base + "/api/fs?path=" + query))
+        assert status == 400
+        assert "outside" in json.loads(body)["error"]
+
+        payload = json.dumps({"paths": [str(song)]}).encode("utf-8")
+        request = urllib.request.Request(
+            base + "/api/download", data=payload, method="POST",
+            headers={"Content-Type": "application/json"})
+        status, body, _ = _open(request)
+        assert status == 202
+        assert json.loads(body) == {"queued": 1, "pending": 1}
+        assert len(queue) == 1
+        assert woken == [True]
+
+        payload = json.dumps({"paths": []}).encode("utf-8")
+        request = urllib.request.Request(
+            base + "/api/download", data=payload, method="POST",
+            headers={"Content-Type": "application/json"})
+        status, body, _ = _open(request)
+        assert status == 400
+    finally:
+        server.shutdown()
+        server.server_close()
 

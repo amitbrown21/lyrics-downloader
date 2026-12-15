@@ -68,16 +68,59 @@ def test_main_starts_console_when_enabled(monkeypatch):
     started = []
     monkeypatch.setattr(
         main_mod, "start_console",
-        lambda web, store, state, request_run: started.append(web),
+        lambda web, ctx: started.append((web, ctx)),
     )
     monkeypatch.setenv("RUN_ONCE", "1")
     monkeypatch.setenv("WEB_UI", "1")
     monkeypatch.setenv("WEB_UI_PORT", "8099")
+    monkeypatch.setenv("MUSIC_DIR", "/music")
     monkeypatch.delenv("LAST_RUN_FILE", raising=False)
     assert main_mod.main(["--once"]) == 0
     assert len(started) == 1
-    assert started[0].enabled is True
-    assert started[0].port == 8099
+    (web, ctx) = started[0]
+    assert web.enabled is True
+    assert web.port == 8099
+    assert ctx.store.effective().music_dir == "/music"
+    assert ctx.job_queue is not None
+    assert ctx.state is not None
+
+
+def test_main_runs_queued_selection_before_cycle(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        main_mod, "start_console",
+        lambda web, ctx: captured.setdefault("ctx", ctx),
+    )
+    monkeypatch.delenv("RUN_ONCE", raising=False)
+    monkeypatch.setenv("WEB_UI", "1")
+    monkeypatch.setenv("MUSIC_DIR", "/music")
+    monkeypatch.delenv("LAST_RUN_FILE", raising=False)
+
+    calls = {"cycle": 0, "selection": []}
+
+    def fake_cycle(*args, **kwargs):
+        calls["cycle"] += 1
+        return downloader.Summary()
+
+    def fake_selection(paths, *, music_dir, cancel=None, reporter=None):
+        calls["selection"].append((list(paths), music_dir))
+        return downloader.Summary(total=len(paths))
+
+    monkeypatch.setattr(main_mod, "run_cycle", fake_cycle)
+    monkeypatch.setattr(main_mod, "download_selection", fake_selection)
+
+    def fake_forever(step_fn, interval, stoppable=None, interval_fn=None):
+        captured["step"] = step_fn
+
+    monkeypatch.setattr(main_mod, "run_forever", fake_forever)
+    assert main_mod.main([]) == 0
+
+    ctx = captured["ctx"]
+    ctx.job_queue.put(["/music/a.mp3"])
+    captured["step"]()
+    captured["step"]()
+    assert calls["selection"] == [(["/music/a.mp3"], "/music")]
+    assert calls["cycle"] == 1
 
 
 def test_module_entrypoint_runs_once(tmp_path):

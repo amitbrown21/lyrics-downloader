@@ -89,3 +89,24 @@ def run_cycle(
     if last_run_path:
         write_last_run(last_run_path, summary)
     return summary
+
+
+def download_selection(
+    paths: list[str],
+    *,
+    music_dir: str,
+    cancel: Callable[[], bool] | None = None,
+    reporter: downloader.Reporter | None = None,
+) -> downloader.Summary:
+    """Fetch lyrics for a chosen list of tracks (console Library actions)."""
+    cancel = cancel or (lambda: False)
+    logger.info("fetching lyrics for %d selected track(s)", len(paths))
+    summary = downloader.download_targets(
+        paths,
+        music_dir=music_dir,
+        reporter=reporter or LogReporter(),
+        cancel=cancel,
+        prompt_upgrades=False,
+    )
+    logger.info("%s", summary.message())
+    return summary

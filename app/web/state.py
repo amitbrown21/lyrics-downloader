@@ -4,8 +4,29 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 
 from ..reporter import LogReporter
+
+
+class JobQueue:
+    """Thread-safe FIFO of selected-track fetch requests."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._jobs: deque[list[str]] = deque()
+
+    def put(self, paths: list[str]) -> None:
+        with self._lock:
+            self._jobs.append(list(paths))
+
+    def pop(self) -> list[str] | None:
+        with self._lock:
+            return self._jobs.popleft() if self._jobs else None
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._jobs)
 
 
 def _iso(epoch: float | None) -> str | None:
@@ -17,10 +38,12 @@ def _iso(epoch: float | None) -> str | None:
 class ServiceState:
     """Snapshot-able state shared between the worker and the console."""
 
-    def __init__(self, version: str, started_at: float | None = None) -> None:
+    def __init__(self, version: str, started_at: float | None = None,
+                 jobs: JobQueue | None = None) -> None:
         self._lock = threading.Lock()
         self.version = version
         self.started_at = time.time() if started_at is None else started_at
+        self._jobs = jobs
         self._phase = "idle"
         self._done = 0
         self._total = 0
@@ -59,6 +82,24 @@ class ServiceState:
             self._total = 0
             self._cycle_started_at = None
 
+    def begin_selection(self) -> None:
+        """A targeted fetch (selected tracks) is starting; no scan step."""
+        with self._lock:
+            self._phase = "downloading"
+            self._done = 0
+            self._total = 0
+            self._cycle_started_at = time.time()
+            self._run_requested = False
+
+    def finish_selection(self, next_run_at: float | None) -> None:
+        """A targeted fetch ended; keep the last full-cycle receipt untouched."""
+        with self._lock:
+            self._phase = "idle"
+            self._done = 0
+            self._total = 0
+            self._cycle_started_at = None
+            self._next_run_at = next_run_at
+
     def note_run_requested(self) -> None:
         with self._lock:
             self._run_requested = True
@@ -79,6 +120,7 @@ class ServiceState:
                 "cycle_started_at": _iso(self._cycle_started_at),
                 "next_run_at": _iso(self._next_run_at),
                 "run_requested": self._run_requested,
+                "pending_jobs": len(self._jobs) if self._jobs is not None else 0,
                 "last_run": dict(self._last_run) if self._last_run else None,
             }
 

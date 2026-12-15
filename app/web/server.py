@@ -12,13 +12,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from urllib.parse import parse_qs, urlparse
 
+from .library import list_directory, scan_library, validate_selection
 from .logbuffer import LogRingHandler
-from .state import ServiceState
+from .state import JobQueue, ServiceState
 from .store import SettingsError, SettingsStore
 
 logger = logging.getLogger("app.web")
 
-MAX_BODY = 64 * 1024
+MAX_BODY = 256 * 1024
 
 _CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -46,6 +47,9 @@ class WebContext:
     state: ServiceState
     logs: LogRingHandler
     request_run: Callable[[], None]
+    job_queue: JobQueue | None = None
+    browse_root: str = "/"
+    wake: Callable[[], None] | None = None
 
 
 def build_assets(static_dir: str) -> dict[str, tuple[str, str]]:
@@ -167,6 +171,23 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             self._json(200, {"fields": self.server.ctx.store.describe()})
             return
 
+        if path == "/api/library":
+            self._json(200, scan_library(
+                self.server.ctx.store.effective().music_dir))
+            return
+
+        if path == "/api/fs":
+            requested = parse_qs(parsed.query).get("path", [""])[0]
+            if not requested:
+                requested = self.server.ctx.store.effective().music_dir
+            try:
+                listing = list_directory(requested, self.server.ctx.browse_root)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            self._json(200, listing)
+            return
+
         if path == "/favicon.ico":
             self._send(204, b"", "image/x-icon")
             return
@@ -195,6 +216,29 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 return
             self.server.ctx.request_run()
             self._json(202, {"requested": True})
+            return
+
+        if path == "/api/download":
+            queue = self.server.ctx.job_queue
+            if queue is None:
+                self._json(503, {"error": "download queue is not available"})
+                return
+            try:
+                payload = json.loads(body)
+            except ValueError:
+                self._json(400, {"error": "body is not valid JSON"})
+                return
+            paths = payload.get("paths") if isinstance(payload, dict) else None
+            try:
+                selection = validate_selection(
+                    paths, self.server.ctx.store.effective().music_dir)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            queue.put(selection)
+            wake = self.server.ctx.wake or self.server.ctx.request_run
+            wake()
+            self._json(202, {"queued": len(selection), "pending": len(queue)})
             return
 
         if path == "/api/settings":

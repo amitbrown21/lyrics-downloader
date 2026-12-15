@@ -51,3 +51,36 @@ def test_console_reporter_mirrors_progress():
     reporter.progress(2, 5)
     assert state.snapshot()["progress"] == {"done": 2, "total": 5}
     assert reporter.ask_upgrade("Song", lambda: False) == (False, False)
+
+
+def test_job_queue_is_fifo_and_reports_length():
+    from app.web.state import JobQueue
+
+    queue = JobQueue()
+    assert len(queue) == 0 and queue.pop() is None
+    queue.put(["a"])
+    queue.put(["b", "c"])
+    assert len(queue) == 2
+    assert queue.pop() == ["a"]
+    assert queue.pop() == ["b", "c"]
+    assert queue.pop() is None
+
+
+def test_selection_phases_leave_receipt_untouched():
+    from app.web.state import JobQueue
+
+    queue = JobQueue()
+    state = ServiceState(version="1", jobs=queue)
+    state.begin_cycle()
+    state.finish_cycle({"total": 1}, next_run_at=2_000_000.0)
+    state.begin_selection()
+    assert state.snapshot()["phase"] == "downloading"
+    assert state.snapshot()["last_run"] == {"total": 1}
+    queue.put(["x"])
+    assert state.snapshot()["pending_jobs"] == 1
+    state.finish_selection(next_run_at=1_000_100.0)
+    snap = state.snapshot()
+    assert snap["phase"] == "idle"
+    assert snap["last_run"] == {"total": 1}
+    assert snap["next_run_at"] == "1970-01-12T13:48:20Z"
+

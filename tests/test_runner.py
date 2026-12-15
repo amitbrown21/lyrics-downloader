@@ -109,3 +109,21 @@ def test_write_last_run(tmp_path):
     assert data["failed"] == 1
     assert sorted(data["artists"]) == ["A", "B"]
     assert "finished_at_utc" in data
+
+
+def test_download_selection_passes_targets_to_engine(monkeypatch):
+    calls = {}
+
+    def fake_download_targets(targets, *, music_dir, reporter, cancel, **kw):
+        calls["targets"] = targets
+        calls["music_dir"] = music_dir
+        calls["kw"] = kw
+        return downloader.Summary(total=len(targets))
+
+    monkeypatch.setattr(runner.downloader, "download_targets", fake_download_targets)
+    summary = runner.download_selection(
+        ["a.mp3", "b.flac"], music_dir="/music", cancel=lambda: False)
+    assert calls["targets"] == ["a.mp3", "b.flac"]
+    assert calls["music_dir"] == "/music"
+    assert calls["kw"]["prompt_upgrades"] is False
+    assert summary.total == 2
