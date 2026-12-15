@@ -1,8 +1,12 @@
 services:
   lyrics:
+    # re-pull to update: docker compose pull (or bump the tag in TrueNAS)
     image: ghcr.io/amitbrown21/truenas-lyrics-downloader:latest
     container_name: truenas-lyrics
     restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
     environment:
       MUSIC_DIR: /music
       INTERVAL_HOURS: "24"              # scan every N hours (0.5 = 30 min)

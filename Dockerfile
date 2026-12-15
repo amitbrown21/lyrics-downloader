@@ -22,10 +22,12 @@ COPY app/ app/
 
 RUN mkdir -p /music
 
-# Healthy while the last completed cycle is newer than 48 hours (2x the
-# default interval). Raise this window if you set INTERVAL_HOURS > 48.
-HEALTHCHECK --interval=10m --timeout=10s --start-period=5m \
-    CMD python -c "import os,time; p='/tmp/last_run.json'; exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p)<172800 else 1)"
+# Healthy while the last completed cycle is newer than max(48h, 2x the
+# configured interval), so a long INTERVAL_HOURS or a large first backfill
+# is not flagged unhealthy. Reads the same LAST_RUN_FILE/INTERVAL_HOURS
+# the app itself uses (see app/main.py DEFAULT_LAST_RUN_FILE).
+HEALTHCHECK --interval=10m --timeout=10s --start-period=30m --start-interval=30s \
+    CMD python -c "import os,time; p=os.environ.get('LAST_RUN_FILE') or '/tmp/last_run.json'; v=os.environ.get('INTERVAL_HOURS') or '24'; h=float(v) if v.replace('.','',1).isdigit() else 24.0; w=max(172800, 2*max(h,1.0)*3600); exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p)<w else 1)"
 
 ENTRYPOINT ["python", "/app/app/entrypoint.py"]
 CMD ["-m", "app"]
