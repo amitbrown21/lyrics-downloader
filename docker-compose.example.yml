@@ -1,8 +1,23 @@
+# TrueNAS SCALE "Custom App -> Install via YAML" reads this block and adds a
+# "Web UI" button to the app card on its Apps page. Other Docker hosts ignore
+# x- keys. host 0.0.0.0 is replaced with the NAS IP at query time; port is the
+# HOST port published below (the left half of "8080:8080"); the console is
+# plain HTTP only. On TrueNAS 25.04 the portal is computed at install (and on
+# catalog-app edits), so keep this block in place at install time - see the
+# "Web UI button (x-portals)" section of README.md.
+x-portals:
+  - host: 0.0.0.0
+    name: Web UI
+    path: /
+    port: 8080
+    scheme: http
+
 services:
   lyrics:
     # re-pull to update: docker compose pull (or bump the tag in TrueNAS)
     image: ghcr.io/amitbrown21/truenas-lyrics-downloader:latest
-    container_name: truenas-lyrics
+    # TrueNAS names containers itself (ix-<app>-<service>-1); set container_name
+    # only if you need a fixed name outside TrueNAS.
     restart: unless-stopped
     stop_grace_period: 30s
     security_opt:

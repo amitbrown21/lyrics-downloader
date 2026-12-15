@@ -92,48 +92,201 @@ served by the same container at `http://<nas>:8080/`:
 
 ## Deploying on TrueNAS SCALE
 
-Requires TrueNAS SCALE (Docker/containers). TrueNAS **CORE** (FreeBSD jails)
-cannot run Docker images.
+TrueNAS SCALE runs Docker; **CORE** (FreeBSD jails) cannot run this image.
+The whole install is one Custom App compose block (24.10+ **Install via
+YAML**).
 
-1. **Find the music dataset owner.** In the TrueNAS shell run
-   `stat -c '%u:%g' /mnt/tank/music` (replace `tank` with your pool name) —
-   it prints the numeric `uid:gid` that owns the dataset. You will set
-   `PUID`/`PGID` to these values so written `.lrc` files stay readable over
-   SMB. The entrypoint drops supplementary groups, so `PGID` must be the
-   dataset's owning group.
-2. **Apps → Discover Apps → Custom App** (24.10+; older SCALE: "Launch Docker
-   Image"). Set:
-   - **Image repository:** `ghcr.io/amitbrown21/truenas-lyrics-downloader`
-   - **Image tag:** `latest` (if your version has a single image field, enter
-     `ghcr.io/amitbrown21/truenas-lyrics-downloader:latest`)
-   - **Container Environment Variables:** add the variables from the table
-     above. (24.10+'s "Custom App" screen also accepts compose YAML — see
-     [docker-compose.example.yml](docker-compose.example.yml).) For the web
-     console add `WEB_UI=1` and publish port 8080 (see **Web console**).
-   - **Storage:** add a **Host Path** volume: host `/mnt/tank/music` →
-     container `/music` (replace `tank` with your pool name). The dataset
-     must be writable by `PUID`.
-   - **Resources:** limit memory to 256 MB (don't go lower); 1 CPU is plenty.
-   - Enable **Auto-start** once verified.
-3. **First run:** start the app with the normal periodic settings
-   (`RUN_ONCE=0`, `INTERVAL_HOURS=24`) — the first scan runs immediately.
-   Open the app's **Logs** (app → Workloads → container → Logs on 24.10+, or
-   `docker logs <container-name>`). You should see
-   `scan found N track(s) missing lyrics` and per-track results. Check that
-   `.lrc` files appear next to the tracks and are owned by your SMB user.
-4. **Tuning:** to change the scan frequency, edit `INTERVAL_HOURS` and restart
-   the app. `RUN_ONCE=1` is for one-shot runs (CLI or external cron): the
-   container exits with code 0 after one cycle — under a restart policy it
-   would restart and re-scan. `docker stop`/TrueNAS stop ends the container
-   within seconds while it is sleeping between cycles; if a provider lookup is
-   in flight the exit waits for it (up to the 120 s provider timeout) unless
-   Docker's stop grace period kills the container sooner.
+### 1. Find paths and owner (TrueNAS Shell)
 
-The app needs **outbound internet** to reach the lyric providers — no
-inbound ports are used unless you enable the optional web console
-(`WEB_UI=1`, port `WEB_UI_PORT`). The image is public on GHCR; a
-`denied`/`unauthorized` pull means the package is not public
-(repo → Packages → package settings).
+```bash
+ls /mnt                                   # pool name, e.g. TruMedia
+ls /mnt/TruMedia                          # datasets, e.g. Media
+stat -c '%u:%g' /mnt/TruMedia/Media/Music # prints PUID:PGID, e.g. 3000:3000
+```
+
+Set `PUID`/`PGID` to the printed numbers so written `.lrc` files stay readable
+and writable over SMB. The entrypoint drops supplementary groups, so `PGID`
+must be the dataset's owning group.
+
+Create one small dataset for the console's saved settings (for example
+`lyrics-data` in the same pool) and give it to the same uid/gid:
+
+```bash
+chown 3000:3000 /mnt/TruMedia/lyrics-data
+```
+
+Without this `chown`, **Settings → Save changes** fails with
+`[Errno 13] Permission denied: '/data/settings.json.tmp'`. The scan and `.lrc`
+writing are unaffected — `/data` only holds console-saved settings.
+
+### 2. Install via YAML
+
+**Apps → Discover Apps → Custom App**. Application Name: `truenas-lyrics`.
+Choose **Install via YAML** and paste the block below, replacing the two
+`/mnt/TruMedia/...` paths and `PUID`/`PGID` with your values from step 1
+(commented variant: [docker-compose.example.yml](docker-compose.example.yml)):
+
+```yaml
+x-portals:
+  - host: 0.0.0.0
+    name: Web UI
+    path: /
+    port: 8080
+    scheme: http
+
+services:
+  lyrics:
+    image: ghcr.io/amitbrown21/truenas-lyrics-downloader:latest
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      MUSIC_DIR: /music
+      INTERVAL_HOURS: "24"
+      PUID: "3000"
+      PGID: "3000"
+      CONCURRENCY: "1"            # 1 = one lookup at a time; 4 = default (faster)
+      WEB_UI: "1"
+      WEB_UI_BROWSE_ROOT: /music  # bounds the folder picker in Settings
+      WEB_UI_TOKEN: ""            # optional console password
+    ports:
+      - "8080:8080"               # host:container; change the left number only
+    volumes:
+      - /mnt/TruMedia/Media/Music:/music
+      - /mnt/TruMedia/lyrics-data:/data
+```
+
+Click **Save / Install**. Do not set `container_name`: TrueNAS names containers
+itself (`ix-<app>-<service>-1`). The app starts **Running** within seconds
+(v0.3.1+ healthcheck) and begins the first scan immediately; the log (app →
+Workloads → container → Logs) shows `Downloading... N/M` and per-track
+`saved [Lrclib/synced]` / `failed (not found)` lines.
+
+### 3. Open the console
+
+The app card shows a **Web UI** button (from `x-portals`). Without the button,
+open `http://<NAS-IP>:<host-port>/` directly — for the YAML above,
+`http://10.100.102.10:8080/`.
+
+- Use `http://`, never `https://`. The console is plain HTTP; a browser that
+  upgrades to HTTPS shows `SSL_ERROR_RX_RECORD_TOO_LONG`.
+- Set `WEB_UI_TOKEN` to require a login (any user name, the token as password).
+- First visit: the **Library** tab lists every track with its lyric state
+  (`synced`, `plain`, `incomplete`, `missing`) while the scan fills it in.
+  **Settings → Music folder → Browse…** picks a folder inside
+  `WEB_UI_BROWSE_ROOT`.
+
+### Web UI button (`x-portals`)
+
+`x-portals` is a TrueNAS-only metadata block; Docker Compose ignores `x-` keys,
+so it is safe in any compose file. TrueNAS parses it from the app's compose
+file, stores the result as `portals` in its app metadata, and renders the card
+button from that.
+
+| Field | Value |
+|---|---|
+| `host` | `0.0.0.0` — TrueNAS swaps in the NAS IP when the app is queried |
+| `name` | Button label (e.g. `Web UI`) |
+| `path` | Appended after the port (`/` is fine) |
+| `port` | The **host** port — the left half of `"8080:8080"` |
+| `scheme` | `http` — the console does not speak TLS |
+
+`name`, `scheme`, `host` and `port` are required by the schema; `path` is
+optional.
+
+**TrueNAS 25.04 quirk:** portal metadata is computed on app **install** and on
+**catalog** app edits; custom-app edits skip it (`plugins/apps/crud.py`:
+`if app['custom_app'] is False: update_app_metadata_for_portals(...)`). A
+custom app installed *without* `x-portals` never gains the button from a later
+YAML edit, and validation failures are swallowed silently. Fix: delete and
+reinstall the app with `x-portals` present, or patch the two metadata files:
+
+```bash
+python3 - <<'PY'
+import yaml
+p = '/mnt/.ix-apps/app_configs/truenas-lyrics/metadata.yaml'
+d = yaml.safe_load(open(p)); d['portals'] = {'Web UI': 'http://0.0.0.0:8080/'}
+open(p, 'w').write(yaml.safe_dump(d))
+c = '/mnt/.ix-apps/metadata.yaml'
+m = yaml.safe_load(open(c)) or {}; m['truenas-lyrics'] = d
+open(c, 'w').write(yaml.safe_dump(m))
+PY
+```
+
+The portal value is `scheme://host[:port][path]`; keep `0.0.0.0` so TrueNAS
+substitutes the NAS IP (port 80/443 are dropped from the URL by the
+normalizer). Verify with:
+
+```bash
+midclt call app.query '[["name","=","truenas-lyrics"]]' | python3 -c "import sys,json; print(json.load(sys.stdin)[0]['portals'])"
+```
+
+The patch survives later edits (`app.metadata.generate` copies from the
+per-app file) and survives a reinstall (portals are recomputed from the YAML).
+### Changing ports
+
+The console listens on container port 8080. To publish it on another host
+port, change **two** places and keep the container side at 8080:
+
+```yaml
+    ports:
+      - "8090:8080"      # host:container
+...
+x-portals:
+  - host: 0.0.0.0
+    name: Web UI
+    path: /
+    port: 8090           # must equal the host port above
+    scheme: http
+```
+
+The console then lives at `http://<NAS-IP>:8090/`, and the **Web UI** button
+follows. If TrueNAS says the port is already in use, pick another (`8099`,
+`8123`, ...) in both places. `WEB_UI_PORT` changes only the port inside the
+container and does not need to move. Editing an existing app on TrueNAS 25.04
+does not refresh the button's port — re-apply the metadata patch above with
+the new port, or reinstall.
+
+### App status and the healthcheck
+
+The card reads **Running** once Docker reports the container healthy. Since
+v0.3.1 the probe passes from its first run, including while the first backfill
+is in flight. On older images the card can sit on **Deploying** for the whole
+first scan: Docker health stays `starting` until `/tmp/last_run.json` exists,
+and TrueNAS maps that to Deploying. Use `:latest` or `v0.3.1`+.
+
+`CONCURRENCY: "1"` is the slow, polite setting: about 1 second per track, so
+roughly 1.5 hours for a 5,500-track first backfill. The default `4` finishes
+the same pass in ~25 minutes. Later cycles only check new tracks, so they stay
+fast either way.
+
+### Networking
+
+The app needs **outbound internet** to reach the lyric providers. No inbound
+port is used unless `WEB_UI=1`. The image is public on GHCR; a
+`denied`/`unauthorized` pull means the package is not public (repo → Packages →
+package settings).
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Card stuck on **Deploying** | Pre-v0.3.1 image; Docker health `starting` until the first cycle ends | Use `:latest` or `v0.3.1`+ |
+| `http://<nas>:<port>` unreachable | `WEB_UI` not `1`, or port not published | `WEB_UI: "1"` + a `ports` mapping |
+| `SSL_ERROR_RX_RECORD_TOO_LONG` | Browser tried `https://` on a plain-HTTP console | Open `http://<nas>:<port>/` |
+| Settings: `[Errno 13] Permission denied: '/data/settings.json.tmp'` | `/data` dataset owned by root, container runs as `PUID` | `chown <PUID>:<PGID> <data path>` |
+| Library shows 0 tracks, picker empty | Music dataset not mounted at `/music` | Fix the `volumes:` line (only `.mp3`/`.flac` are scanned) |
+| No **Web UI** button | `x-portals` absent at install, or the 25.04 edit quirk | See **Web UI button (`x-portals`)** |
+
+### Tuning and one-shot runs
+
+To change scan frequency, edit `INTERVAL_HOURS` and save the app (or use the
+console's Settings, which persist in `/data/settings.json` and win over the
+environment from the next cycle). `RUN_ONCE=1` is for one-shot runs (CLI or
+external cron): the container exits 0 after one cycle and under a restart
+policy would restart and re-scan. `docker stop`/TrueNAS stop ends the container
+within seconds while it sleeps between cycles; an in-flight provider lookup
+delays exit until it completes (up to the 120 s provider timeout) unless the
+30 s stop grace period kills the container first.
 
 ## Updating
 
