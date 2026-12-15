@@ -63,15 +63,18 @@ def test_module_entrypoint_runs_once(tmp_path):
     env.update({
         "MUSIC_DIR": str(tmp_path),
         "RUN_ONCE": "1",
+        "LOG_LEVEL": "INFO",
         "LAST_RUN_FILE": str(tmp_path / "last_run.json"),
     })
     env.pop("PROVIDERS", None)
+    env.pop("UPGRADE_PLAIN", None)
     result = subprocess.run(
         [sys.executable, "-m", "app", "--once"],
         capture_output=True,
         text=True,
         env=env,
         cwd=repo_root,
+        timeout=60,
     )
     assert result.returncode == 0, result.stderr
     assert "nothing to do" in result.stdout

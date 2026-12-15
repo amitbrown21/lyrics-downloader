@@ -13,6 +13,9 @@ from .runner import run_cycle
 from .scheduler import Stoppable, run_forever
 from .settings import Settings
 
+# Must match the HEALTHCHECK path in the Dockerfile.
+DEFAULT_LAST_RUN_FILE = "/tmp/last_run.json"
+
 
 def configure_logging(level: str) -> None:
     logging.basicConfig(
@@ -51,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     settings.apply_to_engine(engine_config.config)
 
     stoppable = Stoppable()
-    last_run = os.environ.get("LAST_RUN_FILE", "/tmp/last_run.json")
+    last_run = os.environ.get("LAST_RUN_FILE") or DEFAULT_LAST_RUN_FILE
     cycle = functools.partial(
         run_cycle,
         settings.music_dir,
