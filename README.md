@@ -70,11 +70,11 @@ CLI overrides after the image name: `--once`, `--interval HOURS`,
 
 With `WEB_UI=1` the container serves a console on `http://<host>:<port>/`:
 
-- **Overview** — last cycle receipt, the cycle in flight, next run, version.
-- **Library** — every track with its lyric state (`synced`, `plain`,
-  `incomplete`, `missing`); fetch buttons per track, album, artist, or all
+- **Overview**: last cycle receipt, the cycle in flight, next run, version.
+- **Library**: every track with its lyric state (`synced`, `plain`,
+  `incomplete`, `missing`) and fetch buttons per track, album, artist, or all
   missing.
-- **Activity** — the recent log lines, refreshed every 2 seconds.
+- **Activity**: the recent log lines, refreshed every 2 seconds.
 
 Settings are read from the environment and shown read-only on the Overview
 page. Set `WEB_UI_TOKEN` if the console is reachable by more than you. Without
