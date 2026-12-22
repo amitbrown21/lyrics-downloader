@@ -1,44 +1,29 @@
-# TrueNAS SCALE "Custom App -> Install via YAML" reads this block and adds a
-# "Web UI" button to the app card on its Apps page. Other Docker hosts ignore
-# x- keys. host 0.0.0.0 is replaced with the NAS IP at query time; port is the
-# HOST port published below (the left half of "8080:8080"); the console is
-# plain HTTP only. On TrueNAS 25.04 the portal is computed at install (and on
-# catalog-app edits), so keep this block in place at install time - see the
-# "Web UI button (x-portals)" section of README.md.
-x-portals:
-  - host: 0.0.0.0
-    name: Web UI
-    path: /
-    port: 8080
-    scheme: http
-
+# Plain Docker example. On TrueNAS SCALE use the catalog app "lyrics-downloader"
+# (or Custom App -> Install via YAML with this file's services block).
 services:
   lyrics:
-    # re-pull to update: docker compose pull (or bump the tag in TrueNAS)
-    image: ghcr.io/amitbrown21/truenas-lyrics-downloader:latest
-    # TrueNAS names containers itself (ix-<app>-<service>-1); set container_name
-    # only if you need a fixed name outside TrueNAS.
+    image: ghcr.io/amitbrown21/lyrics-downloader:latest
     restart: unless-stopped
     stop_grace_period: 30s
-    security_opt:
-      - no-new-privileges:true
     environment:
       MUSIC_DIR: /music
-      INTERVAL_HOURS: "24"              # scan every N hours (0.5 = 30 min)
-      RUN_ONCE: "0"                     # 1 = one scan, then exit
-      PUID: "1000"                      # owner of the music share (see README)
+      INTERVAL_HOURS: "24"          # scan every N hours; 0.5 = 30 min; 0 = run once
+      RUN_ONCE: "0"                 # 1 = one scan, then exit
+      PUID: "1000"                  # owner of the music folder
       PGID: "1000"
-      PROVIDERS: "Lrclib,Musixmatch,Megalobiz,NetEase"   # order = priority
-      ALLOW_PLAIN_FALLBACK: "0"         # 1 = allow plain-text fallback when no synced result exists (provider-dependent)
-      UPGRADE_PLAIN: "0"                # 1 = replace plain .lrc with synced (also re-checks them every cycle)
+      PROVIDERS: "Lrclib,Musixmatch,Megalobiz,NetEase"   # priority order
+      ALLOW_PLAIN_FALLBACK: "0"     # 1 = accept untimed lyrics when no synced result exists
+      UPGRADE_PLAIN: "0"            # 1 = re-check plain .lrc files and replace with synced
       LANG: "en"
-      CONCURRENCY: "4"
+      CONCURRENCY: "4"              # parallel lookups, 1-16
       STRIP_CJK: "1"
       REJECT_NON_ASCII: "1"
       LOG_LEVEL: "INFO"
-      WEB_UI: "0"                       # 1 = serve the operator console on port 8080
-    # ports:                              # publish only when WEB_UI=1
-    #   - "8080:8080"
+      WEB_UI: "1"                   # console on WEB_UI_PORT
+      WEB_UI_PORT: "8080"
+      WEB_UI_TOKEN: ""              # optional console password
+    ports:
+      - "8080:8080"
     volumes:
-      - /mnt/tank/music:/music          # your music dataset (read/write!)
-      # - /mnt/tank/apps/lyrics-data:/data  # optional: keep console-saved settings
+      - /mnt/tank/music:/music                         # your music folder (read/write)
+      - /mnt/tank/apps/lyrics-data:/data               # optional, keeps console settings
