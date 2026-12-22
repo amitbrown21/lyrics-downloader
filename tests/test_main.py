@@ -59,7 +59,7 @@ def test_main_loops_with_interval(monkeypatch):
     monkeypatch.setenv("INTERVAL_HOURS", "12")
     assert main_mod.main([]) == 0
     assert forever[0][1] == 12.0
-    assert forever[0][2]() == 12.0
+    assert forever[0][2] is None
 
 
 def test_main_starts_console_when_enabled(monkeypatch):
@@ -80,7 +80,7 @@ def test_main_starts_console_when_enabled(monkeypatch):
     (web, ctx) = started[0]
     assert web.enabled is True
     assert web.port == 8099
-    assert ctx.store.effective().music_dir == "/music"
+    assert ctx.settings.music_dir == "/music"
     assert ctx.job_queue is not None
     assert ctx.state is not None
 
@@ -136,7 +136,6 @@ def test_module_entrypoint_runs_once(tmp_path):
         "LOG_LEVEL": "INFO",
         "WEB_UI": "0",
         "LAST_RUN_FILE": str(tmp_path / "last_run.json"),
-        "SETTINGS_FILE": str(tmp_path / "settings.json"),
     })
     env.pop("PROVIDERS", None)
     env.pop("UPGRADE_PLAIN", None)

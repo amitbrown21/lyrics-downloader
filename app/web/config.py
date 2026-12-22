@@ -25,8 +25,6 @@ class WebConfig:
     host: str
     port: int
     token: str
-    settings_file: str
-    browse_root: str = "/"
 
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> "WebConfig":
@@ -36,10 +34,4 @@ class WebConfig:
             host=(env.get("WEB_UI_HOST", "0.0.0.0").strip() or "0.0.0.0"),
             port=max(1, min(65535, _int(env.get("WEB_UI_PORT"), 8080))),
             token=(env.get("WEB_UI_TOKEN") or "").strip(),
-            settings_file=(
-                (env.get("SETTINGS_FILE") or "").strip() or "/data/settings.json"
-            ),
-            browse_root=(
-                (env.get("WEB_UI_BROWSE_ROOT") or "").strip() or "/"
-            ),
         )

@@ -12,10 +12,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from urllib.parse import parse_qs, urlparse
 
-from .library import list_directory, scan_library, validate_selection
+from ..settings import Settings
+from .library import scan_library, validate_selection
 from .logbuffer import LogRingHandler
 from .state import JobQueue, ServiceState
-from .store import SettingsError, SettingsStore
 
 logger = logging.getLogger("app.web")
 
@@ -43,12 +43,11 @@ _NO_STORE_TYPES = ("application/json", "text/html", "text/javascript", "text/css
 
 @dataclass
 class WebContext:
-    store: SettingsStore
+    settings: Settings
     state: ServiceState
     logs: LogRingHandler
     request_run: Callable[[], None]
     job_queue: JobQueue | None = None
-    browse_root: str = "/"
     wake: Callable[[], None] | None = None
 
 
@@ -155,7 +154,15 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/status":
-            self._json(200, self.server.ctx.state.snapshot())
+            snapshot = self.server.ctx.state.snapshot()
+            cfg = self.server.ctx.settings
+            snapshot["config"] = {
+                "music_dir": cfg.music_dir,
+                "interval_hours": cfg.interval_hours,
+                "providers": cfg.providers,
+                "concurrency": cfg.concurrency,
+            }
+            self._json(200, snapshot)
             return
 
         if path == "/api/logs":
@@ -167,25 +174,9 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             self._json(200, {"lines": lines, "next": latest})
             return
 
-        if path == "/api/settings":
-            self._json(200, {"fields": self.server.ctx.store.describe()})
-            return
-
         if path == "/api/library":
             self._json(200, scan_library(
-                self.server.ctx.store.effective().music_dir))
-            return
-
-        if path == "/api/fs":
-            requested = parse_qs(parsed.query).get("path", [""])[0]
-            if not requested:
-                requested = self.server.ctx.store.effective().music_dir
-            try:
-                listing = list_directory(requested, self.server.ctx.browse_root)
-            except ValueError as exc:
-                self._json(400, {"error": str(exc)})
-                return
-            self._json(200, listing)
+                self.server.ctx.settings.music_dir))
             return
 
         if path == "/favicon.ico":
@@ -231,7 +222,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             paths = payload.get("paths") if isinstance(payload, dict) else None
             try:
                 selection = validate_selection(
-                    paths, self.server.ctx.store.effective().music_dir)
+                    paths, self.server.ctx.settings.music_dir)
             except ValueError as exc:
                 self._json(400, {"error": str(exc)})
                 return
@@ -239,20 +230,6 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             wake = self.server.ctx.wake or self.server.ctx.request_run
             wake()
             self._json(202, {"queued": len(selection), "pending": len(queue)})
-            return
-
-        if path == "/api/settings":
-            try:
-                updates = json.loads(body)
-            except ValueError:
-                self._json(400, {"error": "body is not valid JSON"})
-                return
-            try:
-                self.server.ctx.store.save(updates)
-            except SettingsError as exc:
-                self._json(400, {"error": str(exc)})
-                return
-            self._json(200, {"fields": self.server.ctx.store.describe()})
             return
 
         self._not_found()

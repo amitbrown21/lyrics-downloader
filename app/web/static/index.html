@@ -13,7 +13,7 @@
   <header class="ticket">
     <div class="ticket-inner">
       <span class="wordmark">Lyrics Downloader</span>
-      <span class="ticket-meta" id="ticket-meta">lyrics-sync · TRL-0.3.2</span>
+      <span class="ticket-meta" id="ticket-meta">lyrics-sync · TRL-0.3.3</span>
     </div>
   </header>
 
@@ -22,7 +22,6 @@
       <button class="tab" type="button" data-view="overview" aria-current="page">Overview</button>
       <button class="tab" type="button" data-view="library">Library</button>
       <button class="tab" type="button" data-view="activity">Activity</button>
-      <button class="tab" type="button" data-view="settings">Settings</button>
       <span class="conn-note" id="conn-note" hidden>Reconnecting to the service…</span>
     </nav>
 
@@ -174,20 +173,6 @@
           </table>
         </div>
       </section>
-    </section>
-
-    <section id="view-settings" class="view" aria-labelledby="h-settings" hidden>
-      <div class="panel-head">
-        <h1 id="h-settings">Settings</h1>
-        <div class="head-actions">
-          <span class="form-note" id="form-note" role="status"></span>
-          <button class="btn-primary" id="save-button" type="button" disabled>Save changes</button>
-        </div>
-      </div>
-      <form id="settings-form" class="sheet settings-sheet" novalidate>
-        <p class="sheet-note">Saved values win over the environment. Changes apply from the next cycle.</p>
-        <div id="settings-rows"></div>
-      </form>
     </section>
 
   </main>

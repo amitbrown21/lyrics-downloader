@@ -3,7 +3,6 @@ import json
 import logging
 import threading
 import urllib.error
-import urllib.parse
 import urllib.request
 
 import pytest
@@ -12,7 +11,6 @@ from app.settings import Settings
 from app.web.logbuffer import LogRingHandler
 from app.web.server import WebContext, create_server
 from app.web.state import JobQueue, ServiceState
-from app.web.store import SettingsStore
 
 
 def _open(request):
@@ -38,17 +36,17 @@ def console(tmp_path):
     (static / "index.html").write_text("<!doctype html><title>t</title>", encoding="utf-8")
     (static / "app.js").write_text("console.log('hi');", encoding="utf-8")
 
-    store = SettingsStore(str(tmp_path / "settings.json"), Settings.from_env({}))
+    settings = Settings.from_env({"MUSIC_DIR": "/music"})
     state = ServiceState(version="9.9.9")
     ring = LogRingHandler()
     calls = []
-    ctx = WebContext(store=store, state=state, logs=ring,
+    ctx = WebContext(settings=settings, state=state, logs=ring,
                      request_run=lambda: calls.append("run"))
     server = create_server(ctx, "127.0.0.1", 0, token="", static_dir=str(static))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
-    yield {"base": base, "store": store, "state": state, "ring": ring, "calls": calls}
+    yield {"base": base, "state": state, "ring": ring, "calls": calls}
     server.shutdown()
     server.server_close()
 
@@ -64,13 +62,15 @@ def test_serves_index_and_assets(console):
     assert b"console.log" in body
 
 
-def test_status_and_logs_endpoints(console):
+def test_status_reports_config_and_logs(console):
     console["state"].set_progress(1, 2)
     status, body, _ = _open(urllib.request.Request(console["base"] + "/api/status"))
     assert status == 200
     payload = json.loads(body)
     assert payload["version"] == "9.9.9"
     assert payload["progress"] == {"done": 1, "total": 2}
+    assert payload["config"]["music_dir"] == "/music"
+    assert payload["config"]["interval_hours"] == 24.0
 
     record = logging.LogRecord("app.runner", logging.INFO, __file__, 1, "hello", None, None)
     console["ring"].emit(record)
@@ -80,28 +80,15 @@ def test_status_and_logs_endpoints(console):
     assert payload["next"] == 1
 
 
-def test_settings_round_trip(console):
-    status, body, _ = _open(urllib.request.Request(console["base"] + "/api/settings"))
-    assert status == 200
-    fields = json.loads(body)["fields"]
-    assert len(fields) == 10
-    assert all(row["source"] == "env" for row in fields)
-
-    status, body = _post_json(console, "/api/settings", {"interval_hours": 2})
-    assert status == 200
-    rows = {row["key"]: row for row in body["fields"]}
-    assert rows["interval_hours"]["value"] == 2.0
-    assert rows["interval_hours"]["source"] == "saved"
-    assert console["store"].effective().interval_hours == 2.0
-
-    status, body = _post_json(console, "/api/settings", {"interval_hours": "bad"})
-    assert status == 400
-    assert "interval" in body["error"].lower()
+def test_removed_settings_and_fs_routes_are_gone(console):
+    for path in ("/api/settings", "/api/fs"):
+        status, body, _ = _open(urllib.request.Request(console["base"] + path))
+        assert status == 404
 
 
 def test_post_requires_json_content_type(console):
     request = urllib.request.Request(
-        console["base"] + "/api/settings", data=b"{}", method="POST",
+        console["base"] + "/api/run", data=b"{}", method="POST",
         headers={"Content-Type": "text/plain"})
     status, body, _ = _open(request)
     assert status == 415
@@ -122,16 +109,13 @@ def test_missing_paths(console):
     assert json.loads(body)["error"] == "not found"
     status, body, _ = _open(urllib.request.Request(console["base"] + "/nope"))
     assert status == 404
-
-
 def test_token_auth_guards_everything(tmp_path):
     static = tmp_path / "static"
     static.mkdir()
     (static / "index.html").write_text("<html>ok</html>", encoding="utf-8")
-    store = SettingsStore(str(tmp_path / "s.json"), Settings.from_env({}))
     state = ServiceState(version="1")
-    ctx = WebContext(store=store, state=state, logs=LogRingHandler(),
-                     request_run=lambda: None)
+    ctx = WebContext(settings=Settings.from_env({}), state=state,
+                     logs=LogRingHandler(), request_run=lambda: None)
     server = create_server(ctx, "127.0.0.1", 0, token="sekret", static_dir=str(static))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
@@ -178,7 +162,7 @@ def test_shipped_static_assets_are_complete():
     assert 'href="/style.css"' in html
 
 
-def test_library_fs_and_download_endpoints(tmp_path):
+def test_library_and_download_endpoints(tmp_path):
     static = tmp_path / "static"
     static.mkdir()
     (static / "index.html").write_text("<html>ok</html>", encoding="utf-8")
@@ -187,13 +171,11 @@ def test_library_fs_and_download_endpoints(tmp_path):
     song = music / "Artist" / "Album" / "01 Song.mp3"
     song.write_bytes(b"")
 
-    store = SettingsStore(str(tmp_path / "s.json"),
-                          Settings.from_env({"MUSIC_DIR": str(music)}))
     queue = JobQueue()
     woken = []
-    ctx = WebContext(store=store, state=ServiceState(version="1"),
-                     logs=LogRingHandler(), request_run=lambda: None,
-                     job_queue=queue, browse_root=str(tmp_path),
+    ctx = WebContext(settings=Settings.from_env({"MUSIC_DIR": str(music)}),
+                     state=ServiceState(version="1"), logs=LogRingHandler(),
+                     request_run=lambda: None, job_queue=queue,
                      wake=lambda: woken.append(True))
     server = create_server(ctx, "127.0.0.1", 0, token="", static_dir=str(static))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -205,20 +187,6 @@ def test_library_fs_and_download_endpoints(tmp_path):
         assert library["counts"]["tracks"] == 1
         assert library["counts"]["missing"] == 1
         assert library["artists"][0]["name"] == "Artist"
-
-        query = urllib.parse.quote(str(music))
-        status, body, _ = _open(
-            urllib.request.Request(base + "/api/fs?path=" + query))
-        assert status == 200
-        listing = json.loads(body)
-        assert listing["dirs"][0]["name"] == "Artist"
-        assert listing["parent"] is not None
-
-        query = urllib.parse.quote(str(tmp_path.parent))
-        status, body, _ = _open(
-            urllib.request.Request(base + "/api/fs?path=" + query))
-        assert status == 400
-        assert "outside" in json.loads(body)["error"]
 
         payload = json.dumps({"paths": [str(song)]}).encode("utf-8")
         request = urllib.request.Request(
@@ -239,4 +207,3 @@ def test_library_fs_and_download_endpoints(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
-

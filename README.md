@@ -37,7 +37,6 @@ services:
       - "8080:8080"
     volumes:
       - /mnt/tank/music:/music
-      - /mnt/tank/apps/lyrics-data:/data
 ```
 
 [docker-compose.example.yml](docker-compose.example.yml) lists every variable
@@ -63,8 +62,6 @@ with a comment.
 | `WEB_UI` | `0` | `1` = serve the console on `WEB_UI_PORT` |
 | `WEB_UI_PORT` | `8080` | Console port inside the container |
 | `WEB_UI_TOKEN` | *(empty)* | Console password (basic auth, any user name) |
-| `SETTINGS_FILE` | `/data/settings.json` | Where console-saved settings live |
-| `WEB_UI_BROWSE_ROOT` | `/` | Folder the console's folder picker may browse |
 
 CLI overrides after the image name: `--once`, `--interval HOURS`,
 `--music-dir PATH`.
@@ -78,19 +75,17 @@ With `WEB_UI=1` the container serves a console on `http://<host>:<port>/`:
   `incomplete`, `missing`); fetch buttons per track, album, artist, or all
   missing.
 - **Activity** — the recent log lines, refreshed every 2 seconds.
-- **Settings** — the ten scan settings as a form. Values saved here go to
-  `SETTINGS_FILE` and override the environment from the next cycle. The Music
-  folder row has a **Browse…** picker bounded by `WEB_UI_BROWSE_ROOT`.
 
-Set `WEB_UI_TOKEN` if the console is reachable by more than you. Without it,
-anyone who can reach the port sees the console.
+Settings are read from the environment and shown read-only on the Overview
+page. Set `WEB_UI_TOKEN` if the console is reachable by more than you. Without
+it, anyone who can reach the port sees the console.
 
 ## TrueNAS SCALE
 
 Use the community app (`Apps → Discover Apps → Custom App` until the catalog
 entry is merged), or paste the services block from
 [docker-compose.example.yml](docker-compose.example.yml) into **Install via
-YAML**. Map a host path to `/music` and, optionally, a dataset to `/data`.
+YAML**. Map a host path to `/music`.
 Set the User ID and Group ID to the owner of the music dataset. Open
 `http://<nas>:<port>/` in a browser; no TLS.
 

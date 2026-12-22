@@ -18,7 +18,6 @@ from .web.config import WebConfig
 from .web.logbuffer import LogRingHandler
 from .web.server import WebContext, create_server
 from .web.state import ConsoleReporter, JobQueue, ServiceState
-from .web.store import SettingsStore
 
 # Must match the HEALTHCHECK path in the Dockerfile.
 DEFAULT_LAST_RUN_FILE = "/tmp/last_run.json"
@@ -68,9 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     from lyricsdl import config as engine_config
 
     web = WebConfig.from_env()
-    store = SettingsStore(web.settings_file, settings)
-    active = store.effective()
-    active.apply_to_engine(engine_config.config)
+    settings.apply_to_engine(engine_config.config)
 
     stoppable = Stoppable()
     last_run = os.environ.get("LAST_RUN_FILE") or DEFAULT_LAST_RUN_FILE
@@ -78,39 +75,35 @@ def main(argv: list[str] | None = None) -> int:
     state = ServiceState(version=__version__, jobs=queue)
 
     def run_one_cycle() -> None:
-        current = store.effective()
-        current.apply_to_engine(engine_config.config)
         state.begin_cycle()
         try:
             summary = run_cycle(
-                current.music_dir,
+                settings.music_dir,
                 cancel=stoppable,
                 last_run_path=last_run,
-                upgrade_plain=current.upgrade_plain,
+                upgrade_plain=settings.upgrade_plain,
                 reporter=ConsoleReporter(state),
             )
         except Exception:
             state.abort_cycle()
             raise
-        interval = current.interval_hours
+        interval = settings.interval_hours
         next_run_at = time.time() + interval * 3600.0 if interval > 0 else None
         state.finish_cycle(summary_payload(summary), next_run_at)
 
     def run_selection_job(paths: list[str]) -> None:
-        current = store.effective()
-        current.apply_to_engine(engine_config.config)
         state.begin_selection()
         try:
             download_selection(
                 paths,
-                music_dir=current.music_dir,
+                music_dir=settings.music_dir,
                 cancel=stoppable,
                 reporter=ConsoleReporter(state),
             )
         except Exception:
             state.abort_cycle()
             raise
-        interval = current.interval_hours
+        interval = settings.interval_hours
         next_run_at = time.time() + interval * 3600.0 if interval > 0 else None
         state.finish_selection(next_run_at)
 
@@ -129,17 +122,15 @@ def main(argv: list[str] | None = None) -> int:
 
         ring = LogRingHandler()
         logging.getLogger().addHandler(ring)
-        ctx = WebContext(store=store, state=state, logs=ring,
+        ctx = WebContext(settings=settings, state=state, logs=ring,
                          request_run=request_run, job_queue=queue,
-                         browse_root=web.browse_root,
                          wake=stoppable.request_run)
         start_console(web, ctx)
 
-    if args.once or active.run_once or active.interval_hours <= 0:
+    if args.once or settings.run_once or settings.interval_hours <= 0:
         run_one_cycle()
         return 0
-    run_forever(step, active.interval_hours, stoppable=stoppable,
-                interval_fn=lambda: store.effective().interval_hours)
+    run_forever(step, settings.interval_hours, stoppable=stoppable)
     return 0
 
 

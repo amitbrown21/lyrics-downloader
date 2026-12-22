@@ -6,16 +6,12 @@
   const state = {
     view: "overview",
     status: null,
-    fields: null,
-    settingsDirty: false,
     logSeq: 0,
     pollTimer: null,
     library: null,
     libraryLoaded: false,
     wasBusy: false,
     refreshAfterWork: false,
-    picker: { key: null, path: null, parent: null },
-    dirtyFields: new Set(),
   };
 
   // ---------- formatting ---------------------------------------------------
@@ -120,11 +116,10 @@
     $("void-stamp").hidden = !(receipt && receipt.cancelled);
     renderTraveler(snapshot);
 
-    const byKey = {};
-    for (const field of state.fields || []) byKey[field.key] = field;
-    $("s-music").textContent = byKey.music_dir ? byKey.music_dir.value : "—";
-    $("s-interval").textContent = byKey.interval_hours ? fmtInterval(byKey.interval_hours.value) : "—";
-    $("s-providers").textContent = byKey.providers ? byKey.providers.value.join(", ") : "—";
+    const cfg = snapshot.config || {};
+    $("s-music").textContent = cfg.music_dir || "—";
+    $("s-interval").textContent = cfg.interval_hours == null ? "—" : fmtInterval(cfg.interval_hours);
+    $("s-providers").textContent = (cfg.providers || []).join(", ") || "—";
     $("s-next").textContent = busy || snapshot.run_requested
       ? "after this scan"
       : fmtWhen(snapshot.next_run_at);
@@ -171,153 +166,6 @@
     state.logSeq = payload.next;
     if (payload.lines.length || body.children.length) $("log-empty").hidden = true;
     if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
-  }
-
-  // ---------- settings form --------------------------------------------------
-
-  function buildControl(field, inputId) {
-    let input;
-    if (field.kind === "toggle") {
-      input = document.createElement("input");
-      input.type = "checkbox";
-      input.checked = !!field.value;
-    } else if (field.kind === "select") {
-      input = document.createElement("select");
-      for (const option of field.options || []) {
-        const opt = document.createElement("option");
-        opt.value = option;
-        opt.textContent = option;
-        if (option === field.value) opt.selected = true;
-        input.appendChild(opt);
-      }
-    } else if (field.kind === "number") {
-      input = document.createElement("input");
-      input.type = "number";
-      input.inputMode = "decimal";
-      if (field.min != null) input.min = field.min;
-      if (field.max != null) input.max = field.max;
-      if (field.step != null) input.step = field.step;
-      input.value = field.value;
-    } else if (field.kind === "providers") {
-      input = document.createElement("input");
-      input.type = "text";
-      input.autocomplete = "off";
-      input.value = (field.value || []).join(", ");
-    } else {
-      input = document.createElement("input");
-      input.type = "text";
-      input.autocomplete = "off";
-      input.value = field.value == null ? "" : field.value;
-    }
-    input.id = inputId;
-    input.name = field.key;
-    if (field.help) input.setAttribute("aria-describedby", inputId + "-help");
-    input.addEventListener("input", () => markDirty(field.key));
-    input.addEventListener("change", () => markDirty(field.key));
-    return input;
-  }
-
-  function renderSettings(fields) {
-    state.fields = fields;
-    const host = $("settings-rows");
-    host.replaceChildren();
-    for (const field of fields) {
-      const row = document.createElement("div");
-      row.className = "set-row";
-
-      const meta = document.createElement("div");
-      meta.className = "set-meta";
-      const label = document.createElement("label");
-      label.className = "set-label";
-      label.textContent = field.label;
-      label.htmlFor = "set-" + field.key;
-      meta.appendChild(label);
-      if (field.help) {
-        const help = document.createElement("span");
-        help.className = "set-help";
-        help.id = "set-" + field.key + "-help";
-        help.textContent = field.help;
-        meta.appendChild(help);
-      }
-      const source = document.createElement("span");
-      source.className = "set-source" + (field.source === "saved" ? " is-saved" : "");
-      source.textContent = field.source === "saved" ? "saved in console" : "from environment";
-      meta.appendChild(source);
-
-      const control = document.createElement("div");
-      control.className = "set-control";
-      control.appendChild(buildControl(field, "set-" + field.key));
-      row.append(meta, control);
-      if (field.key === "music_dir") {
-        const browse = document.createElement("button");
-        browse.type = "button";
-        browse.className = "btn-quiet";
-        browse.textContent = "Browse…";
-        browse.addEventListener("click", () => togglePicker(field.key));
-        control.appendChild(browse);
-        const picker = document.createElement("div");
-        picker.className = "picker";
-        picker.id = "picker-" + field.key;
-        picker.hidden = true;
-        row.appendChild(picker);
-      }
-      host.appendChild(row);
-    }
-    state.picker.key = null;
-    state.dirtyFields = new Set();
-    state.settingsDirty = false;
-    $("save-button").disabled = true;
-  }
-
-  function markDirty(key) {
-    state.settingsDirty = true;
-    if (key) state.dirtyFields.add(key);
-    $("save-button").disabled = false;
-    setNote("");
-  }
-
-  function setNote(text, tone) {
-    const note = $("form-note");
-    note.textContent = text;
-    note.classList.remove("is-good", "is-bad");
-    if (tone) note.classList.add(tone);
-  }
-
-  function collectSettings() {
-    const updates = {};
-    for (const field of state.fields || []) {
-      if (!state.dirtyFields.has(field.key)) continue;
-      const input = document.getElementById("set-" + field.key);
-      if (!input) continue;
-      if (field.kind === "toggle") updates[field.key] = input.checked;
-      else if (field.kind === "number") updates[field.key] = Number(input.value);
-      else updates[field.key] = input.value;
-    }
-    return updates;
-  }
-
-  async function saveSettings() {
-    if (!state.settingsDirty) return;
-    $("save-button").disabled = true;
-    try {
-      const response = await fetch("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(collectSettings()),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setNote(payload.error || "Could not save settings", "is-bad");
-        $("save-button").disabled = false;
-        return;
-      }
-      renderSettings(payload.fields);
-      setNote("Saved. Applies from the next cycle.", "is-good");
-      pollStatus();
-    } catch (err) {
-      setNote("Could not reach the service.", "is-bad");
-      $("save-button").disabled = false;
-    }
   }
 
   // ---------- library ---------------------------------------------------------
@@ -396,7 +244,7 @@
     if (!payload.exists) {
       pathLine.textContent = payload.music_dir;
       empty.textContent = "Music folder not found: " + payload.music_dir +
-        ". Pick a folder in Settings.";
+        ". Check MUSIC_DIR.";
       empty.hidden = false;
       body.hidden = true;
       syncLibraryButtons();
@@ -516,124 +364,6 @@
     }
   }
 
-  function togglePicker(fieldKey) {
-    const panel = document.getElementById("picker-" + fieldKey);
-    if (!panel) return;
-    if (!panel.hidden && state.picker.key === fieldKey) {
-      panel.hidden = true;
-      state.picker.key = null;
-      return;
-    }
-    closePickers();
-    state.picker.key = fieldKey;
-    panel.hidden = false;
-    const input = document.getElementById("set-" + fieldKey);
-    const start = (input && input.value) || "";
-    loadPicker(fieldKey, start);
-  }
-
-  function closePickers() {
-    for (const panel of document.querySelectorAll(".picker")) panel.hidden = true;
-    state.picker.key = null;
-  }
-
-  async function loadPicker(fieldKey, path) {
-    const panel = document.getElementById("picker-" + fieldKey);
-    if (!panel) return;
-    try {
-      const response = await fetch("/api/fs?path=" + encodeURIComponent(path),
-        { cache: "no-store" });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        renderPickerError(panel, payload.error || "Could not read this folder");
-        return;
-      }
-      renderPicker(fieldKey, panel, payload);
-    } catch (err) {
-      renderPickerError(panel, "Could not reach the service");
-    }
-  }
-
-  function renderPickerError(panel, message) {
-    const line = document.createElement("p");
-    line.className = "picker-error";
-    line.textContent = message;
-    panel.replaceChildren(line);
-  }
-
-  function renderPicker(fieldKey, panel, listing) {
-    state.picker.path = listing.path;
-    state.picker.parent = listing.parent;
-    panel.replaceChildren();
-
-    const head = document.createElement("div");
-    head.className = "picker-head";
-    const pathLine = document.createElement("p");
-    pathLine.className = "picker-path";
-    pathLine.textContent = listing.path;
-    const up = document.createElement("button");
-    up.type = "button";
-    up.className = "btn-quiet is-small";
-    up.textContent = "Up";
-    up.disabled = !listing.parent;
-    up.addEventListener("click", () => loadPicker(fieldKey, listing.parent));
-    const use = document.createElement("button");
-    use.type = "button";
-    use.className = "btn-quiet is-small";
-    use.textContent = "Use this folder";
-    use.addEventListener("click", () => chooseFolder(fieldKey));
-    head.append(pathLine, up, use);
-    panel.appendChild(head);
-
-    const meta = document.createElement("p");
-    meta.className = "picker-meta";
-    const audioText = listing.audio_here === 0
-      ? "No audio files here"
-      : listing.audio_here + (listing.audio_here === 1 ? " audio file here" : " audio files here");
-    meta.textContent = audioText + (listing.truncated ? " · list truncated" : "");
-    panel.appendChild(meta);
-
-    if (listing.dirs.length === 0) {
-      const line = document.createElement("p");
-      line.className = "picker-meta";
-      line.textContent = "No subfolders";
-      panel.appendChild(line);
-      return;
-    }
-    const list = document.createElement("ul");
-    list.className = "picker-list";
-    for (const dir of listing.dirs) {
-      const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "picker-dir";
-      const name = document.createElement("span");
-      name.textContent = dir.name;
-      const count = document.createElement("span");
-      count.className = "count";
-      const parts = [];
-      if (dir.audio > 0) parts.push(dir.audio + (dir.audio === 1 ? " track" : " tracks"));
-      if (dir.dirs > 0) parts.push(dir.dirs + (dir.dirs === 1 ? " folder" : " folders"));
-      count.textContent = parts.length ? parts.join(" · ") : "empty";
-      button.append(name, count);
-      button.addEventListener("click", () => loadPicker(fieldKey, dir.path));
-      item.appendChild(button);
-      list.appendChild(item);
-    }
-    panel.appendChild(list);
-  }
-
-  function chooseFolder(fieldKey) {
-    const input = document.getElementById("set-" + fieldKey);
-    const panel = document.getElementById("picker-" + fieldKey);
-    if (!input || !state.picker.path) return;
-    input.value = state.picker.path;
-    if (panel) panel.hidden = true;
-    state.picker.key = null;
-    markDirty(fieldKey);
-    setNote("Folder chosen — save changes to apply.");
-  }
-
   // ---------- actions + polling ---------------------------------------------
 
   async function requestRun() {
@@ -696,15 +426,9 @@
     }
   }
 
-  async function loadSettings() {
-    const response = await fetch("/api/settings", { cache: "no-store" });
-    if (!response.ok) throw new Error("settings " + response.status);
-    renderSettings((await response.json()).fields);
-  }
-
   // ---------- views + start ---------------------------------------------------
 
-  const VIEWS = ["overview", "library", "activity", "settings"];
+  const VIEWS = ["overview", "library", "activity"];
 
   function showView(name) {
     if (!VIEWS.includes(name)) name = "overview";
@@ -725,7 +449,6 @@
 
   async function init() {
     $("run-button").addEventListener("click", requestRun);
-    $("save-button").addEventListener("click", saveSettings);
     $("rescan-button").addEventListener("click", () => {
       $("library-note").textContent = "Scanning the library…";
       loadLibrary();
@@ -736,22 +459,11 @@
       for (const artist of state.library.artists) paths.push(...artistMissingPaths(artist));
       fetchTracks(paths);
     });
-    $("settings-form").addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && event.target.tagName === "INPUT" && state.settingsDirty) {
-        event.preventDefault();
-        saveSettings();
-      }
-    });
     for (const tab of document.querySelectorAll(".tab")) {
       tab.addEventListener("click", () => showView(tab.dataset.view));
     }
     const initial = (location.hash || "").replace("#", "");
     showView(VIEWS.includes(initial) ? initial : "overview");
-    try {
-      await loadSettings();
-    } catch (err) {
-      /* the status poll surfaces connectivity */
-    }
     await pollStatus();
     if (state.view === "activity") await pollLogs();
     state.pollTimer = setInterval(() => { pollStatus(); }, 2000);

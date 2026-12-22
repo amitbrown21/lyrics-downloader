@@ -26,4 +26,3 @@ services:
       - "8080:8080"
     volumes:
       - /mnt/tank/music:/music                         # your music folder (read/write)
-      - /mnt/tank/apps/lyrics-data:/data               # optional, keeps console settings

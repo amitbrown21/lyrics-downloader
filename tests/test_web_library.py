@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from app.web.library import list_directory, scan_library, validate_selection
+from app.web.library import scan_library, validate_selection
 
 SYNCED = "\n".join(f"[00:{i:02d}.00] line {i} with enough words" for i in range(8)) + "\n"
 PLAIN = "\n".join(f"line {i} of the lyrics" for i in range(8)) + "\n"
@@ -66,29 +66,6 @@ def test_scan_library_missing_dir(tmp_path):
     assert result["exists"] is False
     assert result["counts"]["tracks"] == 0
     assert result["artists"] == []
-
-
-def test_list_directory_reports_child_audio_and_parent(music):
-    listing = list_directory(music, music)
-    assert listing["parent"] is None
-    names = [entry["name"] for entry in listing["dirs"]]
-    assert names == ["No One", "Queen"]
-    queen = listing["dirs"][1]
-    assert queen["audio"] == 0 and queen["dirs"] == 2
-
-    inside = list_directory(queen["path"], music)
-    assert inside["path"].endswith("Queen")
-    assert inside["parent"] is not None
-    album = [entry for entry in inside["dirs"]
-             if entry["name"] == "A Night At The Opera"][0]
-    assert album["audio"] == 3
-
-
-def test_list_directory_confined_to_browse_root(music, tmp_path):
-    with pytest.raises(ValueError):
-        list_directory(str(tmp_path), music)
-    with pytest.raises(ValueError):
-        list_directory(str(tmp_path / "music" / "Nope"), music)
 
 
 def test_validate_selection(music):

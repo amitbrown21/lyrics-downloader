@@ -1,4 +1,4 @@
-"""Library inspection and folder browsing for the console."""
+"""Library inspection for the console."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ import time
 from lyricsdl import library as engine
 
 MAX_SELECTION = 2000
-MAX_DIRS = 300
 
 _STATE_LABELS = {
     "synced": "synced",
@@ -84,78 +83,6 @@ def scan_library(music_dir: str) -> dict:
         result["artists"].append(
             {"name": artist["name"], "counts": artist["counts"], "albums": albums})
     return result
-
-
-def _direct_audio(path: str) -> int:
-    count = 0
-    try:
-        for entry in os.scandir(path):
-            if entry.is_file() and engine.is_audio(entry.name):
-                count += 1
-    except OSError:
-        return 0
-    return count
-
-
-def _child_dirs(path: str) -> int:
-    count = 0
-    try:
-        for entry in os.scandir(path):
-            if not entry.name.startswith(".") and entry.is_dir():
-                count += 1
-    except OSError:
-        return 0
-    return count
-
-
-def list_directory(path: str, browse_root: str) -> dict:
-    """One folder level for the console's folder picker.
-
-    Browsing is confined to *browse_root* (WEB_UI_BROWSE_ROOT). Each child
-    directory reports how many audio files it holds directly and how many
-    subdirectories it has, so a music folder is recognisable before opening.
-    """
-    root = os.path.realpath(browse_root)
-    target = os.path.realpath(path)
-    if not _inside(root, target):
-        raise ValueError("That folder is outside the browsable area")
-    if not os.path.isdir(target):
-        raise ValueError("Folder not found")
-    try:
-        entries = sorted(os.scandir(target), key=lambda e: e.name.casefold())
-    except OSError as exc:
-        raise ValueError(f"Cannot read this folder: {exc.strerror or exc}") from exc
-
-    dirs = []
-    truncated = False
-    for entry in entries:
-        if entry.name.startswith("."):
-            continue
-        try:
-            is_dir = entry.is_dir()
-        except OSError:
-            continue
-        if not is_dir:
-            continue
-        if len(dirs) >= MAX_DIRS:
-            truncated = True
-            break
-        dirs.append({
-            "name": entry.name,
-            "path": entry.path,
-            "audio": _direct_audio(entry.path),
-            "dirs": _child_dirs(entry.path),
-        })
-
-    parent = os.path.dirname(target)
-    parent_out = parent if parent != target and _inside(root, parent) else None
-    return {
-        "path": target,
-        "parent": parent_out,
-        "audio_here": _direct_audio(target),
-        "dirs": dirs,
-        "truncated": truncated,
-    }
 
 
 def validate_selection(paths, music_dir: str) -> list[str]:
